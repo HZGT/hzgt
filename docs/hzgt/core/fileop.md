@@ -1,94 +1,71 @@
-# fileop.py 文档
+# 文件：`bitconv` / `getfsize` / `ensure_file` / `ensure_suffix` / `truncate_fname`
 
-## 导航目录
+导入：
 
-- [bitconv()](#bitconv)
-- [getfsize()](#getfsize)
-- [ensure_file()](#ensure_file)
-- [generate_filename()](#generate_filename)
-
-## 函数说明
-
-### bitconv()
-
-**功能**：字节单位转换，将字节大小转换为更易读的单位（如KB、MB、GB等）。
-
-**参数**：
-- `fsize`：大小（字节）
-
-**返回值**：`tuple` - 包含转换后的大小（保留两位小数）和单位
-
-**使用示例**：
 ```python
-from hzgt import bitconv
-
-print(bitconv(1024))      # 输出：(1.0, 'KB')
-print(bitconv(1048576))   # 输出：(1.0, 'MB')
+from hzgt.core import (
+    bitconv, getfsize, ensure_file, ensure_suffix, truncate_fname,
+)
 ```
 
-### getfsize()
+## 函数一览
 
-**功能**：获取目录、文件或URL指向的资源的总大小，并进行单位转换。
+| 函数 | 签名 | 返回 |
+|---|---|---|
+| `bitconv` | `(fsize: int)` | `(数值, 单位, 原字节数)` |
+| `getfsize` | `(filepath: str, timeout: int = 5)` | `(数值, 单位, 字节)`；本地不存在且非 URL 抛 `ValueError` |
+| `ensure_file` | `(file_path: str)` | `None`；确保文件存在（自动建目录并以 `with open` 创建） |
+| `ensure_suffix` | `(name, fname=None, suffix=".log")` | 字符串；补/换扩展名 |
+| `truncate_fname` | `(filename, max_len=30, front_len=None, back_len=None, min_front=1)` | 按显示宽度截断的文件名 |
 
-**参数**：
-- `filepath`：目录路径、文件路径或URL
-- `timeout`：URL文件请求超时时间，默认为5秒
+## `bitconv`
 
-**返回值**：`tuple` - 转换后的大小和单位元组，如(6.66, 'MB')。失败时报错
-
-**使用示例**：
 ```python
-from hzgt import getfsize
-
-# 获取本地文件大小
-print(getfsize("example.txt"))
-
-# 获取目录大小
-print(getfsize("/path/to/directory"))
-
-# 获取URL资源大小
-print(getfsize("https://example.com/file.zip"))
+bitconv(0)       # (0, 'Byte', 0)
+bitconv(1024)    # (1.0, 'KB', 1024)
 ```
 
-### ensure_file()
+单位按 1024 进制在 `Byte/KB/MB/GB/TB/PB` 之间换算。
 
-**功能**：确保文件及其目录存在。如果目录或文件不存在，则创建它们。增强对Windows系统同名文件冲突的处理。
+## `getfsize`
 
-**参数**：
-- `file_path`：文件路径
-
-**返回值**：`None`
-
-**使用示例**：
 ```python
-from hzgt import ensure_file
-
-# 确保文件及其目录存在
-ensure_file("/path/to/new/directory/file.txt")
+print(getfsize("./data.bin"))            # (1.2, "MB", 1258291)
 ```
 
-### generate_filename()
+支持 `http/https/ftp/file` URL；远程地址通过 `HEAD` 获取 `Content-Length`，带超时参数。
 
-**功能**：生成文件名，避免双重扩展，支持自定义后缀。
-
-**参数**：
-- `name`：基础名称（当 fname 未提供时使用）
-- `fname`：可选的自定义文件名
-- `suffix`：期望的文件后缀（必须以点开头，默认为 .log）
-
-**返回值**：`str` - 正确的文件名（确保以指定的 suffix 结尾）
-
-**使用示例**：
+## `ensure_file`
 
 ```python
-from hzgt import ensure_suffix
+ensure_file("./logs/app/run.log")
+```
 
-# 使用基础名称生成文件名
-print(ensure_suffix("test"))  # 输出：test.log
+- 自动创建父目录；
+- 文件已存在时不覆盖内容；
+- 目标是目录时抛 `FileExistsError`。
 
-# 使用自定义文件名
-print(ensure_suffix("test", "data.txt"))  # 输出：data.log
+## `ensure_suffix`
 
-# 使用自定义后缀
-print(ensure_suffix("test", suffix=".csv"))  # 输出：test.csv
+```python
+ensure_suffix("app")          # "app.log"
+ensure_suffix("app.txt")      # "app.log"
+ensure_suffix("app.log")      # "app.log"
+```
+
+`fname` 可单独指定文件名，`suffix` 默认 `.log`。
+
+## `truncate_fname`
+
+```python
+print(truncate_fname("very_long_name_2026.log", 20))
+```
+
+按终端显示宽度保留首尾，中间用 `...` 连接；支持中文等宽字符，`max_len` 小于最小可显示长度时直接返回 `...`。
+
+```python
+from hzgt.core import getfsize, truncate_fname
+
+print(getfsize("./data.bin"))
+print(truncate_fname("very_long_name_2026.log", 20))
 ```

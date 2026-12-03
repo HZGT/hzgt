@@ -1,8 +1,23 @@
+# 基础依赖（与 setup.py install_requires 一致）
 click
-paho_mqtt
-psutil
-pyftpdlib
-PyMySQL
-python-dotenv
-tabulate
+requests
 tqdm
+psutil
+python-dotenv
+python-multipart>=0.0.34
+
+# extras: mysql
+PyMySQL
+cryptography
+
+# extras: pg
+psycopg[binary]>=3.1
+
+# extras: pg2
+psycopg2-binary
+
+# extras: mqtt
+paho-mqtt
+
+# extras: ftp
+pyftpdlib

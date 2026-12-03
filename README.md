@@ -1,222 +1,154 @@
-# hzgt 工具库
+# hzgt
 
-## 项目介绍
+[![PyPI](https://img.shields.io/pypi/v/hzgt.svg)](https://pypi.org/project/hzgt/)
+[![Python](https://img.shields.io/badge/python-%3E%3D3.8-blue.svg)](https://pypi.org/project/hzgt/)
+[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-hzgt 是一个功能丰富的 Python 工具库，提供了多种实用工具和功能模块，包括数据库操作、网络通信、文件处理、日志管理等。
+`hzgt` 是一个 Python 工具库，用一致、可组合的接口封装数据库、MQTT、FTP、邮件、文件服务、INI 与常见基础能力。数据库与 MQTT 提供字典 / JSON 式入口，适合快速完成连接、查询与消息收发。
 
-## 项目结构
-
-```
-hzgt/
-├── __init__.py              # 主要导入core
-├── __version/               # 版本信息
-│   ├── __init__.py
-│   └── version.txt
-├── core/                    # 核心功能模块 from hzgt import ~
-│   ├── CONST.py             # 常量定义
-│   ├── Decorator.py         # 装饰器
-│   ├── __init__.py
-│   ├── autoconfig.py        # 自动配置
-│   ├── sysutils.py          # 系统工具
-│   ├── fileop.py            # 文件操作
-│   ├── ipss.py              # IP地址工具
-│   ├── log.py               # 日志管理
-│   └── strop.py             # 字符串操作
-├── tools/                   # 工具模块 from hzgt.tools import ~
-│   ├── SQL/                 # SQL数据库操作
-│   │   ├── sqlcore/         # SQL核心功能
-│   │   ├── MYSQL.py         # MySQL操作
-│   │   ├── SQLITE.py        # SQLite操作
-│   │   ├── __init__.py
-│   │   └── sqlhistory.py    # SQL历史记录
-│   ├── FTP.py               # FTP服务端和客户端
-│   ├── FileServer.py        # 文件服务器
-│   ├── INI.py               # INI文件操作
-│   ├── MQTT.py              # MQTT通信
-│   ├── REGISTER.py          # 函数和类注册器
-│   ├── SMTP.py              # SMTP邮件发送
-│   └── __init__.py
-├── cmdline.py               # 命令行接口
-└── LICENSE                  # 许可证
-```
-
-## 核心功能模块
-
-### 1. 核心模块 (core)
-
-- **字符串操作 (strop)**: 提供字符串处理函数，如变量信息获取、终端颜色字体设置
-- **文件操作 (fileop)**: 提供文件操作函数，如字节转换、文件大小获取、文件名生成
-- **装饰器 (Decorator)**: 提供实用装饰器，如函数执行时间统计、参数验证、双重参数支持
-- **日志管理 (log)**: 提供日志配置功能
-- **IP地址工具 (ipss)**: 提供IP地址获取和验证功能
-- **自动配置 (autoconfig)**: 提供从环境变量自动配置的功能
-- **系统工具 (sysutils)**: 提供系统相关功能，如管理员权限检查、命令执行
-
-### 2. 工具模块 (tools)
-
-- **MQTT通信 (MQTT)**: 提供MQTT消息发布和订阅功能
-- **SQL数据库 (SQL)**: 提供MySQL和SQLite数据库操作功能
-- **FTP服务 (FTP)**: 提供FTP服务端和客户端功能
-- **文件服务器 (FileServer)**: 提供快速构建文件服务器的功能
-- **INI文件操作 (INI)**: 提供INI文件读写功能
-- **函数和类注册器 (REGISTER)**: 提供函数和类的注册功能
-- **SMTP邮件发送 (SMTP)**: 提供邮件发送功能
-
-## 安装方法
-
+## 安装
 
 ```bash
 pip install hzgt
 ```
 
-## 基本使用方法
-
-### 1. 核心模块使用
-
-```python
-from hzgt import pic, restrop, set_log, getip
-
-# 使用pic函数获取变量信息
-x = 123
-print(pic(x))
-
-# 使用restrop函数设置终端颜色
-print(restrop("Hello World", f=3, b=4))
-
-# 配置日志
-logger = set_log("myapp")
-logger.info("Hello from logger")
-
-# 获取本地IP地址
-print(getip())
-```
-
-### 2. 工具模块使用
-
-#### MQTT通信
-
-```python
-from hzgt.tools import Mqttop
-
-# 初始化MQTT客户端
-mqtt = Mqttop("broker.hivemq.com", 1883)
-
-mqtt.start()
-# 发布消息
-mqtt.publish("test/topic", "Hello MQTT")
-
-# 订阅消息
-mqtt.subscribe("test/topic")
-# 处理消息
-while True:
-    msg = mqtt.getdata()
-    if msg:
-        print(msg)
-```
-
-#### 数据库操作
-
-```python
-from hzgt.tools import Mysqlop, SQLiteop
-
-# MySQL操作
-mysql = Mysqlop(host="localhost", port=3306, user="root", passwd="password", database="test")
-# 创建表（无需编写SQL语句）
-mysql.create_table("users", {"id": "INT PRIMARY KEY", "name": "VARCHAR(255)"})
-# 插入数据（无需编写SQL语句）
-mysql.insert("users", {"id": 1, "name": "John"})
-# 查询数据（无需编写SQL语句）
-print(mysql.select("users"))
-# 带条件查询（使用人类可读的条件运算符）
-print(mysql.select("users", conditions={"id": {">": 0}}))
-
-# SQLite操作
-sqlite = SQLiteop("test.db")
-# 创建表（无需编写SQL语句）
-sqlite.create_table("users", {"id": "INTEGER PRIMARY KEY", "name": "TEXT"})
-# 插入数据（无需编写SQL语句）
-sqlite.insert("users", {"id": 1, "name": "John"})
-# 查询数据（无需编写SQL语句）
-print(sqlite.select("users"))
-# 带条件查询（使用人类可读的条件运算符）
-print(sqlite.select("users", conditions={"id": {">": 0}}))
-```
-
-#### FTP服务
-
-```python
-from hzgt.tools import Ftpserver, Ftpclient
-
-# 创建FTP服务端
-server = Ftpserver()
-server.start()
-
-# 创建FTP客户端
-client = Ftpclient("127.0.0.1", 2121, "user", "pass")
-client.upload("local.txt", "remote.txt")
-client.getfile("remote.txt", "local_copy.txt")
-```
-
-#### 文件服务器
-
-```python
-from hzgt.tools import file_server
-
-# 启动文件服务器
-file_server("path/to/files", "0.0.0.0", 8000)
-```
-
-#### 邮件发送
-
-```python
-from hzgt.tools import Smtpop
-
-# 发送邮件
-with Smtpop("smtp.qq.com", 587, "your_email@qq.com", "your_authorization_code") as smtp:
-    smtp.add_recipient("recipient@example.com")
-    smtp.send("测试邮件", "这是一封测试邮件")
-```
-
-## 文档导航
-
-### 核心模块文档
-
-- [字符串操作 (strop.md)](docs/hzgt/core/strop.md)
-- [文件操作 (fileop.md)](docs/hzgt/core/fileop.md)
-- [装饰器 (Decorator.md)](docs/hzgt/core/Decorator.md)
-- [日志管理 (log.md)](docs/hzgt/core/log.md)
-- [IP地址工具 (ipss.md)](docs/hzgt/core/ipss.md)
-- [自动配置 (autoconfig.md)](docs/hzgt/core/autoconfig.md)
-- [系统工具 (sysutils.md)](docs/hzgt/core/sysutils.md)
-
-### 工具模块文档
-
-- [MQTT通信 (MQTT.md)](docs/hzgt/tools/MQTT.md)
-- [FTP服务 (FTP.md)](docs/hzgt/tools/FTP.md)
-- [文件服务器 (FileServer.md)](docs/hzgt/tools/Fileop.md)
-- [INI文件操作 (INI.md)](docs/hzgt/tools/INI.md)
-- [函数和类注册器 (REGISTER.md)](docs/hzgt/tools/REGISTER.md)
-- [SMTP邮件发送 (SMTP.md)](docs/hzgt/tools/SMTP.md)
-- SQL数据库操作
-  - [MySQL操作 (MYSQL.md)](docs/hzgt/tools/SQL/MYSQL.md)
-  - [SQLite操作 (SQLITE.md)](docs/hzgt/tools/SQL/SQLITE.md)
-  - [SQL历史记录 (sqlhistory.md)](docs/hzgt/tools/SQL/sqlhistory.md)
-
-## 命令行工具
-
-hzgt 提供了命令行工具，可以通过以下命令使用：
+按需安装可选能力：
 
 ```bash
-# 快速文件服务器
-hzgt fs
-
-# 快速创建FTP服务端
-hzgt ftps
-
-# 输出本地局域网内的IP地址列表
-hzgt ips
+pip install "hzgt[mysql]"  # PyMySQL + cryptography
+pip install "hzgt[pg]"     # psycopg v3
+pip install "hzgt[pg2]"    # psycopg2
+pip install "hzgt[mqtt]"   # paho-mqtt
+pip install "hzgt[ftp]"    # pyftpdlib
+pip install "hzgt[all]"    # 一次装齐
 ```
+
+## 快速开始
+
+```python
+from hzgt.tools import Mysqlop, SQLiteop, Pgop, Mqttop
+
+# MySQL：构造、连接、查询
+db = Mysqlop.from_dict({
+    "host": "127.0.0.1", "port": 3306,
+    "user": "root", "passwd": "123456", "database": "demo",
+}, connect=True)
+rows = db.apply({"action": "select", "table": "users",
+                 "conditions": {"age": {"$gt": 18}}, "limit": 10})
+
+# PostgreSQL：驱动按需加载
+pg = Pgop.open({"host": "127.0.0.1", "port": 5432,
+                "user": "postgres", "passwd": "123456", "database": "demo"})
+pg.apply({"action": "insert", "table": "users",
+          "record": {"name": "张三", "age": 20}, "return_id": True})
+
+# SQLite：一个 JSON 字符串即可建表与写入
+lite = SQLiteop.from_json('{"db_name": "demo.db"}')
+lite.apply({"action": "create_table", "table": "user",
+            "columns": {"id": "INTEGER PRIMARY KEY", "name": "TEXT"}})
+lite.apply({"action": "insert", "table": "user",
+            "record": {"id": 1, "name": "张三"}})
+
+# MQTT：构造、自动连接、发布 JSON
+cli = Mqttop.from_dict({"host": "127.0.0.1", "port": 1883,
+                        "clientid": "demo"}, auto_connect=True)
+cli.publish_json("demo/temp", {"value": 25.5})
+```
+
+`apply` 统一返回：
+
+```python
+{"ok": True, "action": "select", "data": [...], "count": 3, "error": None}
+```
+
+失败时 `ok=False`、`error` 为错误信息；默认不抛异常，传 `raise_on_error=True` 可抛出。
+
+## 配置
+
+配置类继承 `hzgt.core.AutoConfig`，属性名即环境变量或 `.env` 中的键名：
+
+```python
+from hzgt.core import AutoConfig
+from hzgt.tools import Mysqlop
+
+class AppConfig(AutoConfig):
+    MYSQL_HOST: str = "127.0.0.1"
+    MYSQL_PORT: int = 3306
+    MYSQL_USER: str = "root"
+    MYSQL_PASSWD: str = ""
+    MYSQL_DATABASE: str = ""
+
+cfg = AppConfig(envpath=".env")
+mysql = Mysqlop(host=cfg.MYSQL_HOST, port=cfg.MYSQL_PORT,
+                user=cfg.MYSQL_USER, passwd=cfg.MYSQL_PASSWD,
+                database=cfg.MYSQL_DATABASE)
+```
+
+- 未安装 `python-dotenv`：跳过 `.env` 加载，仍可读取真实环境变量；
+- `.env` 不存在：跳过加载，使用配置类默认值；
+- 必填项（无默认值）缺失：抛出 `ValueError`；
+- 已存在的真实环境变量优先于 `.env` 中的同名项。
+
+## 主要类
+
+完整文档见 [docs/hzgt](docs/hzgt/README.md)。
+
+| 类 | 说明 | 文档 |
+|---|---|---|
+| `Mysqlop` | MySQL 连接与操作。支持连接、建库/建表、增删改查、批量、事务、分页、分片、join、元数据与 SQL 历史。 | [MYSQL.md](docs/hzgt/tools/SQL/MYSQL.md) |
+| `SQLiteop` | SQLite 操作。支持建表、增删改查、批量、join、WAL、导入导出、备份与脚本执行。 | [SQLITE.md](docs/hzgt/tools/SQL/SQLITE.md) |
+| `Pgop` | PostgreSQL 操作。接口与 `Mysqlop` 接近，支持 schema、事务、批量、join、元数据与历史。 | [POSTGRES.md](docs/hzgt/tools/SQL/POSTGRES.md) |
+| `Mqttop` | MQTT 客户端。支持连接、发布、订阅、取消订阅、缓存读取、遗嘱消息与字典式 `apply`。 | [MQTT.md](docs/hzgt/tools/MQTT.md) |
+| `MqttMessage` | MQTT 消息对象。可索引、迭代或解包为 `(topic, payload, qos, retain, properties, timestamp)`。 | [MQTT.md](docs/hzgt/tools/MQTT.md) |
+| `Ftpserver` | FTP 服务端。支持用户配置、权限、限速、被动端口、日志与后台运行。 | [FTP.md](docs/hzgt/tools/FTP.md) |
+| `Ftpclient` | FTP 客户端。支持上传、下载、目录操作、批量传输与连接维护。 | [FTP.md](docs/hzgt/tools/FTP.md) |
+| `Smtpop` | SMTP 邮件。支持收件人、抄送、附件、HTML 正文与登录发送。 | [SMTP.md](docs/hzgt/tools/SMTP.md) |
+| `AutoConfig` | 基于类型注解读取环境变量 / `.env`，支持基础类型、容器、`Optional`、`Union` 与嵌套配置。 | [autoconfig.md](docs/hzgt/core/autoconfig.md) |
+| `ConditionalDefault` | 为环境变量提供条件默认值。 | [autoconfig.md](docs/hzgt/core/autoconfig.md) |
+| `Func_Register` | 函数注册器，支持 `@reg` 与 `@reg("name")`。 | [REGISTER.md](docs/hzgt/tools/REGISTER.md) |
+| `Class_Register` | 类注册器，按名称登记与获取类。 | [REGISTER.md](docs/hzgt/tools/REGISTER.md) |
+
+数据库类的常用方法包括 `connect`、`close`、`select`、`insert`、`update`、`delete`、`batch_insert`、`upsert`、`join`、`create_table`、`drop_table`、`paginate`、`get_tables`、`get_columns`，以及 `from_dict`、`from_json`、`open`、`apply`。
+
+## 主要函数
+
+| 函数 | 说明 | 文档 |
+|---|---|---|
+| `set_log` | 创建日志器，支持控制台、文件、JSON、异步、轮转与自定义 handler。 | [log.md](docs/hzgt/core/log.md) |
+| `getip` | 获取本机 IPv4/IPv6 地址，可返回列表、字典或字符串。 | [ipss.md](docs/hzgt/core/ipss.md) |
+| `get_server_urls` | 根据地址与端口生成可访问的服务 URL 列表。 | [ipss.md](docs/hzgt/core/ipss.md) |
+| `restrop` | 为终端字符串添加 ANSI 颜色与样式。 | [strop.md](docs/hzgt/core/strop.md) |
+| `pic` | 打印变量名、类型与值，便于调试。 | [strop.md](docs/hzgt/core/strop.md) |
+| `file_server` | 在指定目录启动静态文件服务，返回服务对象与访问 URL。 | [FileServer.md](docs/hzgt/tools/FileServer.md) |
+| `readini` / `saveini` | 读写 INI 文件，返回嵌套字典。 | [INI.md](docs/hzgt/tools/INI.md) |
+| `bitconv` | 字节数转换为易读单位。 | [fileop.md](docs/hzgt/core/fileop.md) |
+| `getfsize` | 获取文件或目录大小。 | [fileop.md](docs/hzgt/core/fileop.md) |
+| `ensure_file` | 确保文件存在，自动创建父目录。 | [fileop.md](docs/hzgt/core/fileop.md) |
+| `ensure_suffix` | 确保文件名带有指定后缀。 | [fileop.md](docs/hzgt/core/fileop.md) |
+| `truncate_fname` | 按长度截断文件名并保留后缀。 | [fileop.md](docs/hzgt/core/fileop.md) |
+| `run_cmd` | 逐行执行命令并返回输出生成器。 | [sysutils.md](docs/hzgt/core/sysutils.md) |
+| `is_admin` | 判断当前进程是否具有管理员权限。 | [sysutils.md](docs/hzgt/core/sysutils.md) |
+| `gettime` | 装饰器：记录函数耗时。 | [Decorator.md](docs/hzgt/core/Decorator.md) |
+| `vargs` | 装饰器：校验函数参数取值。 | [Decorator.md](docs/hzgt/core/Decorator.md) |
+| `dual_support` | 装饰器：同时支持 `@decorator` 与 `@decorator()` 写法。 | [Decorator.md](docs/hzgt/core/Decorator.md) |
+
+## 异常
+
+`hzgt.exceptions` 提供统一异常体系：
+
+- `HzgtError`：所有库异常的基类；
+- `SQLExecutionError`：SQL 执行失败；
+- `CommandError`：命令执行失败；
+- `FtpError`：FTP 操作失败；
+- `MqttError`：MQTT 操作失败。
+
+## 相关链接
+
+- [PyPI](https://pypi.org/project/hzgt/)：安装与版本
+- [完整文档](docs/hzgt/README.md)
+- [问题反馈](https://github.com/HZGT/hzgt/issues)
+- [PYPI.md](PYPI.md)：发布到 PyPI 的简介文档
 
 ## 许可证
 
-本项目采用 MIT 许可证，详情请查看 LICENSE 文件。
+MIT License。

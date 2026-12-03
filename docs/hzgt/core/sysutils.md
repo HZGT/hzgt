@@ -1,152 +1,53 @@
-# sysutils.py 文档
+# 系统：`is_admin` / `run_cmd`
 
-## 导航目录
+导入：
 
-- [is_admin()](#is_admin)
-- [require_admin()](#require_admin)
-- [run_as_admin()](#run_as_admin)
-- [check_admin_and_prompt()](#check_admin_and_prompt)
-- [execute_command()](#execute_command)
-
-## 函数说明
-
-### is_admin()
-
-**功能**：检查当前是否以管理员权限运行。
-
-**返回值**：`bool` - Windows系统下返回是否具有管理员权限，其他系统返回是否为root用户
-
-**使用示例**：
 ```python
-from hzgt import is_admin
-
-if is_admin():
-    print("当前以管理员权限运行")
-else:
-    print("当前没有管理员权限")
+from hzgt.core import is_admin, run_cmd
 ```
 
-### require_admin()
+## `is_admin`
 
-**功能**：请求以管理员权限重新运行程序。
-
-**参数**：
-- `message`：可选的提示信息，用于告知用户为什么需要管理员权限
-
-**返回值**：`None`
-
-**使用示例**：
 ```python
-from hzgt import require_admin
-
-# 请求管理员权限
-require_admin("需要管理员权限来修改系统设置")
-
-# 后续代码会在管理员权限下执行
-print("现在以管理员权限运行")
+def is_admin() -> bool
 ```
 
-### run_as_admin()
+Windows 下检查管理员权限；其它平台检查 `geteuid() == 0`。
 
-**功能**：装饰器，确保被装饰的函数以管理员权限运行。
-
-**参数**：
-- `func`：需要管理员权限的函数
-
-**返回值**：装饰后的函数
-
-**使用示例**：
 ```python
-from hzgt import run_as_admin
-
-@run_as_admin
-def install_service():
-    """安装系统服务"""
-    print("正在安装服务...")
-    # 安装服务的代码
-
-# 调用函数时会自动检查并请求管理员权限
-install_service()
+if not is_admin():
+    print("需要管理员权限")
 ```
 
-### check_admin_and_prompt()
-
-**功能**：检查管理员权限并提示用户。
-
-**参数**：
-- `operation_name`：操作名称，用于提示信息
-
-**返回值**：`bool` - 是否具有管理员权限
-
-**使用示例**：
+## `run_cmd`
 
 ```python
-from hzgt import check_admin
-
-if check_admin("修改系统配置"):
-    # 具有管理员权限，执行操作
-    print("执行系统配置修改")
-else:
-    # 没有管理员权限，退出或执行其他操作
-    print("无法执行操作，需要管理员权限")
+def run_cmd(_cmd, encoding=None, errors='replace', timeout=None,
+            merge_stderr=True, check=True) -> Generator[str]
 ```
 
-### execute_command()
+逐行 yield 输出（不含换行）。
 
-**功能**：执行命令并返回生成器，逐行输出结果。支持超时设置、编码处理和异常捕获。
-
-**参数**：
-- `_cmd` (Union[str, List[str]])：要执行的命令，可以是字符串或字符串列表
-- `encoding` (Optional[str])：输出编码，默认为系统默认编码
-- `errors` (str)：编码错误处理方式，默认为'replace'
-- `timeout` (Optional[float])：超时时间（秒），None表示无超时限制
-
-**返回值**：`Generator[str, None, None]` - 命令输出的每一行。当命令执行出错时，会通过生成器产生错误信息，同时重新抛出异常。
-
-**异常**：
-- `subprocess.TimeoutExpired`：命令执行超时
-- `subprocess.CalledProcessError`：命令执行失败
-- `FileNotFoundError`：命令不存在
-
-**使用示例**：
+| 参数 | 说明 |
+|---|---|
+| `_cmd` | 字符串或参数列表；Windows 内部命令自动加 `cmd /c` |
+| `encoding` | 输出编码，默认系统编码 |
+| `errors` | 解码错误策略，默认 `replace` |
+| `merge_stderr` | `True` 合并到 stdout；`False` 单独收集并附加到异常消息 |
+| `timeout` | 秒；超时抛 `TimeoutError`（已输出行仍会 yield） |
+| `check` | 非零返回码抛 `CommandError` |
 
 ```python
-from hzgt import run_cmd
-import subprocess
+from hzgt.core import run_cmd
+from hzgt.exceptions import CommandError
 
-# 执行简单命令
-print("执行 'echo Hello World'")
-for output in run_cmd("echo Hello World"):
-    print(f"输出: {output}")
+for line in run_cmd(["python", "-c", "print('hi')"], merge_stderr=False):
+    print(line)
 
-# 执行列出目录的命令
-print("\n执行目录列表命令")
-import sys
-cmd = "dir" if sys.platform.startswith('win') else "ls -la"
-for output in run_cmd(cmd):
-    print(f"输出: {output}")
-
-# 使用列表形式的命令
-print("\n使用列表形式的命令")
-if sys.platform.startswith('win'):
-    cmd_list = ["cmd", "/c", "echo", "Hello from list"]
-else:
-    cmd_list = ["echo", "Hello from list"]
-
-for output in run_cmd(cmd_list):
-    print(f"输出: {output}")
-
-# 带超时的命令
-print("\n带超时的命令")
 try:
-    # 执行一个可能耗时的命令，设置3秒超时
-    if sys.platform.startswith('win'):
-        cmd = "ping -n 10 127.0.0.1"  # Windows ping命令
-    else:
-        cmd = "ping -c 10 127.0.0.1"  # Linux/Mac ping命令
-
-    for output in run_cmd(cmd, timeout=3.0):
-        print(f"输出: {output}")
-except subprocess.TimeoutExpired:
-    print("命令执行超时")
+    list(run_cmd("exit 3"))
+except CommandError as e:
+    print("failed:", e)
 ```
+
+Windows 常见内部命令（`dir`、`copy`、`del` 等）会通过 `cmd /c` 执行；外部程序直接按参数列表执行，避免 shell 注入。

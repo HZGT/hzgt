@@ -1,213 +1,199 @@
-# MQTT.py 文档
+# Mqttop（MQTT）
 
-## 导航目录
+`from hzgt.tools import Mqttop`
 
-- [Mqttop](#mqttop)
-  - [set_will()](#set_will)
-  - [start() / connect()](#start--connect)
-  - [close() / disconnect()](#close--disconnect)
-  - [subscribe()](#subscribe)
-  - [unsubscribe()](#unsubscribe)
-  - [publish()](#publish)
-  - [reconnect()](#reconnect)
-  - [getdata()](#getdata)
+基于 paho-mqtt 的封装：连接、发布、订阅、消息缓存、MQTT 5.0 属性。**优先使用字典/JSON 入口**。
 
-## 类说明
+---
 
-### Mqttop
+## 1. 构造
 
-**功能**：封装 MQTT 类，支持发送信息和接收信息，提供完整的 MQTT 客户端功能。
+### `Mqttop(host, port, user="", passwd="", clientid="", data_length=100, transport="tcp", protocol=3, logger=None)`
 
-**构造方法参数**：
-- `host`：MQTT服务器IP地址
-- `port`：MQTT端口
-- `user`：选填，账号
-- `passwd`：选填，密码
-- `clientid`：可选，"客户端"用户名，为空将随机生成
-- `data_length`：缓存数据列表的长度，默认为100
-- `transport`：传输协议，可选 "tcp", "websockets", "unix"，默认为 "tcp"
-- `protocol`：MQTT协议版本，支持 3(v31) 4(v311) 5(v5)，默认为 3
-- `logger`：日志记录器
+| 参数 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `host` / `port` | str / int | — | Broker 地址与端口 |
+| `user` / `passwd` | str | `""` | 账号密码（空表示匿名） |
+| `clientid` | str | `""` | 客户端 ID；为空时自动生成 |
+| `data_length` | int | `100` | 每个主题最多缓存多少条消息 |
+| `transport` | str | `"tcp"` | `"tcp"` 或 `"websockets"` |
+| `protocol` | int | `3` | `3`（MQTT 3.1）、`4`（3.1.1）、`5`（5.0）；其他值抛 `ValueError` |
+| `logger` | Logger \| None | `None` | 不传则内部 `set_log("hzgt.mqtt", logs/mqtt)` |
 
-**属性**：
-- `bool_con_success`：是否连接成功
+构造不会连接；`start()` / `connect()` / `from_dict(..., auto_connect=True)` 才连接。
 
-**方法**：
-
-#### set_will()
-**功能**：设置遗嘱，需要在连接前设置。
-
-**参数**：
-- `will_topic`：遗嘱主题
-- `will_msg`：遗嘱信息
-- `qos`：整数类型，代表消息的服务质量（Quality of Service）等级，可选值为 0, 1, 2
-- `retain`：布尔类型，用于指定是否将此消息设置为保留消息
-
-**使用示例**：
-```python
-mqtt_client.set_will("device/status", "offline", qos=1, retain=True)
-```
-
-#### start() / connect()
-**功能**：启动MQTT连接，建议使用time.sleep(5)等待连接完成。
-
-**使用示例**：
-```python
-mqtt_client.start()
-import time
-time.sleep(5)  # 等待连接完成
-```
-
-#### close() / disconnect()
-**功能**：断开MQTT连接。
-
-**使用示例**：
-```python
-mqtt_client.close()
-```
-
-#### subscribe()
-**功能**：订阅信息。如果 func 为 None，则使用默认的回调函数，接收到的信息可通过self.getdata()获取。
-
-**参数**：
-- `subtopic`：主题
-- `func`：主题接收到信息后的事件回调函数，函数参数定义为(client, userdata, msg)
-
-**使用示例**：
-```python
-# 使用默认回调
-mqtt_client.subscribe("sensors/temperature")
-
-# 使用自定义回调
-def on_message(client, userdata, msg):
-    print(f"收到消息: {msg.topic} -> {msg.payload.decode()}")
-
-mqtt_client.subscribe("sensors/humidity", func=on_message)
-```
-
-#### unsubscribe()
-**功能**：取消订阅信息。
-
-**参数**：
-- `subtopic`：主题
-
-**使用示例**：
-```python
-mqtt_client.unsubscribe("sensors/temperature")
-```
-
-#### publish()
-**功能**：发布信息到指定的MQTT主题。
-
-**参数**：
-- `topic`：字符串类型，代表发布消息的主题
-- `msg`：字符串类型，需要发布的消息内容
-- `qos`：整数类型，代表消息的服务质量（Quality of Service）等级，可选值为 0, 1, 2
-- `retain`：布尔类型，用于指定是否将此消息设置为保留消息
-- `properties`：字典类型，可选参数，仅MQTT协议为MQTTv5[protocol=5]时可用
-- `bool_log`：布尔类型，用于确定是否记录消息发布的日志
-
-**使用示例**：
-```python
-# 发布普通消息
-mqtt_client.publish("sensors/temperature", "25.5", qos=1)
-
-# 发布保留消息
-mqtt_client.publish("device/status", "online", retain=True)
-
-# 使用MQTTv5的properties
-if mqtt_client.protocol == 5:
-    mqtt_client.publish(
-        "sensors/temperature", 
-        "25.5", 
-        properties={"sensor_id": "temp1", "location": "living_room"}
-    )
-```
-
-#### reconnect()
-**功能**：尝试重连。
-
-**使用示例**：
-```python
-mqtt_client.reconnect()
-import time
-time.sleep(5)  # 等待连接完成
-```
-
-#### getdata()
-**功能**：获取接收到的数据。
-
-**参数**：
-- `topic`：要获取数据的主题，如果为None则获取所有主题的数据（如果适用）
-- `index`：获取的数据的索引，默认为0
-- `bool_del`：获取数据时是否删除数据
-- `bool_all`：是否获取所有数据
-
-**返回值**：list或bytes或dict：根据情况返回bytes类型的数据或者数据列表或者字典
-
-**使用示例**：
-```python
-# 获取最新的一条数据
-latest_data = mqtt_client.getdata("sensors/temperature")
-print(latest_data)
-
-# 获取所有数据但不删除
-all_data = mqtt_client.getdata("sensors/temperature", bool_all=True, bool_del=False)
-print(all_data)
-```
-
-**完整使用示例**：
+### `from_dict(cfg, auto_connect=False)` / `from_json(text, auto_connect=False)`
 
 ```python
-from hzgt.tools import Mqttop
-import time
-
-# 创建MQTT客户端实例
-mqtt_client = Mqttop(
-    host="192.168.1.100",
-    port=1883,
-    user="admin",
-    passwd="password",
-    clientid="my_client"
-)
-
-# 设置遗嘱
-mqtt_client.set_will("device/status", "offline", qos=1, retain=True)
-
-# 启动连接
-try:
-    mqtt_client.start()
-    print("正在连接到MQTT服务器...")
-    time.sleep(5)  # 等待连接完成
-    
-    if mqtt_client.bool_con_success:
-        print("MQTT连接成功!")
-        
-        # 订阅主题
-        mqtt_client.subscribe("sensors/temperature")
-        mqtt_client.subscribe("sensors/humidity")
-        
-        # 发布消息
-        mqtt_client.publish("device/status", "online", qos=1, retain=True)
-        mqtt_client.publish("sensors/temperature", "25.5", qos=0)
-        
-        # 等待接收消息
-        print("等待接收消息...")
-        time.sleep(10)
-        
-        # 获取接收到的数据
-        temp_data = mqtt_client.getdata("sensors/temperature")
-        if temp_data:
-            print(f"接收到温度数据: {temp_data}")
-        
-        hum_data = mqtt_client.getdata("sensors/humidity")
-        if hum_data:
-            print(f"接收到湿度数据: {hum_data}")
-        
-    else:
-        print("MQTT连接失败!")
-finally:
-    # 断开连接
-    mqtt_client.close()
-    print("MQTT连接已关闭")
+cli = Mqttop.from_dict({
+    "host": "127.0.0.1", "port": 1883,
+    "user": "", "passwd": "", "clientid": "demo",
+    "data_length": 100, "transport": "tcp", "protocol": 5,
+}, auto_connect=True)
 ```
+
+字段别名：`username`→`user`，`password`→`passwd`，`client_id`→`clientid`；支持 `{"mqtt": {...}}` 嵌套。
+`auto_connect=True` 或配置 `"connect": true` 时构造后立即 `start()`。
+
+---
+
+## 2. 字典 / JSON 操作入口
+
+### `apply(spec, raise_on_error=False) -> dict`
+
+支持的 `action`：
+
+| action | 关键字段 | 说明 |
+|---|---|---|
+| `publish` / `pub` | `topic` `json` 或 `payload` `qos` `retain` `properties` `bool_log` | 发布；`json` 会自动 `json.dumps` |
+| `subscribe` | `topic` `func` `use_cache` `qos` `properties` | 订阅 |
+| `unsubscribe` | `topic` `properties` | 取消订阅 |
+| `getdata` | `topic` `index` `bool_del` `bool_all` `as_dict` | 取缓存 |
+| `clear_data` | `topic` | 清空缓存 |
+| `set_will` | `topic` `payload` `qos` `retain` `properties` | 遗嘱消息 |
+| `connect` / `start` | — | 连接 |
+| `close` / `disconnect` | — | 断开 |
+
+返回：
+
+```python
+{"ok": True, "action": "publish", "data": None, "count": 1, "error": None}
+```
+
+失败时 `ok=False`、`error` 为信息；默认不抛异常，`raise_on_error=True` 可恢复抛出。
+
+### 示例
+
+```python
+cli.apply({"action": "publish", "topic": "demo/temp",
+           "json": {"value": 25.5, "unit": "C"}, "qos": 1})
+
+cli.apply({"action": "subscribe", "topic": "demo/#", "qos": 1})
+
+data = cli.apply({"action": "getdata", "topic": "demo/temp",
+                  "bool_all": True, "bool_del": True, "as_dict": True})
+
+cli.apply({"action": "close"})
+```
+
+### `publish_json(topic, obj, qos=0, retain=False, properties=None, bool_log=True)`
+
+```python
+cli.publish_json("demo/temp", {"value": 26})
+```
+
+### `publish_message(spec)`
+
+与 `apply({"action": "publish", **spec})` 等价，但可直接传 JSON 字符串：
+
+```python
+cli.publish_message('{"topic": "demo/temp", "json": {"value": 27}, "qos": 1}')
+```
+
+`payload` 为 dict/list 时会自动转 JSON；为字符串时原样发布。
+
+---
+
+## 3. 方法参考
+
+### 3.1 连接
+
+| 方法 | 返回 | 说明 |
+|---|---|---|
+| `start()` | None | 启动后台网络线程（非阻塞，重复调用幂等） |
+| `connect()` | None | 同 `start()` |
+| `close()` | None | 停止网络循环、断开、等待线程退出（≤1s） |
+| `disconnect()` / `reconnect()` | None | 断开 / 重连 |
+| `bool_con_success` | bool 属性 | 当前是否已连接 |
+
+`start()` 后需等待连接回调；可用 `bool_con_success` 判断。
+
+### 3.2 发布
+
+#### `publish(topic, msg, qos=0, retain=False, properties=None, bool_log=True)`
+
+- `msg`：字符串（内部会按 `data_length` 编码限制检查）。
+- `properties`：MQTT 5.0 属性字典，支持标准名与友好名（如 `UserProperty`）。
+- 未连接时消息会进入 paho 队列，不会抛异常。
+
+### 3.3 订阅
+
+#### `subscribe(subtopic, func=None, use_cache=True, qos=0, properties=None)`
+
+- `func=None`：消息只进入缓存，通过 `getdata()` 取。
+- 自定义 `func(client, userdata, msg)`：**第三个参数是 `MqttMessage`**，可 `topic, payload, qos, retain, properties, timestamp = msg` 解包。
+- `use_cache=True`：同时写入缓存。
+
+```python
+def on_msg(client, userdata, msg):
+    topic, payload, qos, retain, props, ts = msg
+    print(topic, payload.decode())
+
+cli.subscribe("demo/#", func=on_msg, qos=1)
+```
+
+#### `unsubscribe(subtopic, properties=None)`
+
+### 3.4 消息缓存
+
+#### `getdata(topic=None, index=0, bool_del=True, bool_all=False)`
+
+四种返回形态（保持不变）：
+
+| 参数 | 返回 |
+|---|---|
+| `topic` + `bool_all=False` | 单条 `MqttMessage` |
+| `topic` + `bool_all=True` | `List[MqttMessage]` |
+| `topic=None` + `bool_all=True` | `Dict[主题, List[MqttMessage]]` |
+| `topic=None` + `bool_all=False` | 抛 `ValueError` |
+
+- `bool_del=True` 取出后从缓存删除；`False` 保留。
+- 返回的是副本，修改不会影响内部缓存。
+
+#### `clear_data(topic=None)`
+
+清空指定主题或全部缓存。
+
+### 3.5 遗嘱
+
+#### `set_will(will_topic, will_msg, qos=0, retain=False, properties=None)`
+
+需在 `start()` 之前调用。
+
+### `MqttMessage`
+
+```python
+@dataclass
+class MqttMessage:
+    topic: str
+    payload: Union[str, bytes]
+    qos: int = 0
+    retain: bool = False
+    properties: Dict[str, Any] = {}
+    raw_properties: Any = None
+    timestamp: float = ...
+```
+
+- 可索引：`msg[0]`..`msg[5]`（越界 `IndexError`）。
+- 可迭代 / 解包为 6 元组。
+- `len(msg) == 6`；`msg.as_tuple()` 返回 6 元组。
+- `as_dict` 转换：`_messages_to_dict`（`apply(..., "as_dict": True)` 内部使用），payload 按 UTF-8 解码。
+
+---
+
+## 4. 异常
+
+| 场景 | 异常 |
+|---|---|
+| `protocol` 不是 3/4/5 | `ValueError` |
+| `getdata` 参数不明确 | `ValueError` |
+| 连接/发布失败 | paho 异常或返回码，通常不抛 |
+
+---
+
+## 5. 行为约定
+
+- `protocol` 使用数值 `3/4/5`；`cli.protocol == 5` 成立。
+- 自定义订阅回调的第三个参数是 `MqttMessage`；可访问 `.topic/.payload/.qos/.retain/.properties`，需要原始 paho 属性时用 `.raw_properties`。
+- `getdata` 返回缓存副本，修改返回值不影响缓存。
+- 重复调用 `start()` 不会新建线程。

@@ -1,542 +1,367 @@
-# Mysqlop 类
+# Mysqlop（MySQL）
 
-## 功能说明
-Mysqlop 是一个封装了 MySQL 数据库操作的类，支持连接管理、数据 CRUD 操作、事务处理等功能。**无需编写 SQL 语句**，通过简单的方法调用即可完成数据库操作。
+`from hzgt.tools import Mysqlop`
 
-## 初始化方法
+封装 pymysql 的连接池、重试、事务、SQL 构建、历史记录与库表管理。**优先使用字典/JSON 入口**；也可以直接调用底层方法。
 
-### `__init__(self, host: str, port: int, user: str, passwd: str, database: str = None, charset: str = "utf8", logger: Logger= None, autoreconnect: bool = True, reconnect_retries: int = 3, pool_size: int = 5, enable_history: bool = True, history_max_records: int = 100, history_auto_save: bool = False, history_save_path: Optional[str] = None)`
+---
 
-**参数说明：**
-- `host` (str): MySQL数据库地址
-- `port` (int): 端口
-- `user` (str): 用户名
-- `passwd` (str): 密码
-- `database` (str, 可选): 初始连接的数据库名
-- `charset` (str, 可选): 编码，默认 UTF8
-- `logger` (logging.Logger, 可选): 日志记录器
-- `autoreconnect` (bool, 可选): 是否自动重连，默认 True
-- `reconnect_retries` (int, 可选): 重连次数
-- `pool_size` (int, 可选): 连接池大小
-- `enable_history` (bool, 可选): 是否启用SQL历史记录功能
-- `history_max_records` (int, 可选): 历史记录最大数量
-- `history_auto_save` (bool, 可选): 是否自动保存历史记录到文件
-- `history_save_path` (str, 可选): 历史记录保存路径
+## 1. 构造与连接
 
-**返回值：**
-- 无
+### `Mysqlop(...)`
 
-**示例：**
 ```python
-from hzgt.tools import Mysqlop
-
-# 基本用法
-db1 = Mysqlop(host='localhost', port=3306, user='root', passwd='password', database='test_db')
-
-# 
-db2 = Mysqlop(
-    host='localhost', port=3306, 
-    user='root', passwd='password', 
-    database='test_db',
-    pool_size=10,
-    enable_history=True,
-    history_max_records=500
-)
+Mysqlop(host, port, user, passwd, database=None, charset="utf8mb4", logger=None,
+        autoreconnect=True, reconnect_retries=3, pool_size=5,
+        enable_history=True, history_max_records=100,
+        history_auto_save=False, history_save_path=None)
 ```
 
-## 主要方法
+| 参数 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `host` / `port` | str / int | — | MySQL 地址与端口 |
+| `user` / `passwd` | str | — | 账号密码 |
+| `database` | str \| None | `None` | 初始库；之后可用 `select_db()` |
+| `charset` | str | `"utf8mb4"` | 连接字符集 |
+| `logger` | Logger \| None | `None` | 不传则内部 `set_log("hzgt.mysql", logs/mysql)` |
+| `autoreconnect` | bool | `True` | 连接类错误自动重连 1 次 |
+| `reconnect_retries` | int | `3` | `connect()` 的重试次数 |
+| `pool_size` | int | `5` | 最大存活连接数（空闲 + 使用中） |
+| `enable_history` | bool | `True` | 是否记录 SQL 历史 |
+| `history_max_records` | int | `100` | 历史最多保留条数 |
+| `history_auto_save` | bool | `False` | 是否自动落盘 |
+| `history_save_path` | str \| None | `None` | 自动落盘路径 |
+
+构造时**不会**建立连接；调用 `connect()` 或 `from_dict(..., connect=True)` 才连接。
+
+### `from_dict(cfg, connect=False)`
+
+接受 dict / JSON 字符串；支持 `{"mysql": {...}}` 嵌套。
+
+```python
+db = Mysqlop.from_dict({
+    "host": "127.0.0.1", "port": 3306,
+    "user": "root", "passwd": "123456", "database": "demo",
+    "charset": "utf8mb4", "pool_size": 5, "enable_history": False,
+}, connect=True)
+```
+
+字段别名：`username`→`user`，`password`→`passwd`，`db`→`database`。
+`connect=True` 或配置里 `"connect": true` 时构造后立即连接。
+
+### `from_json(text, connect=False)` / `open(cfg)`
+
+`from_json` 为语义化别名；`open(cfg)` 等价于 `from_dict(cfg, connect=True)`。
+
+```python
+db = Mysqlop.open('{"host":"127.0.0.1","port":3306,"user":"root","passwd":"123456","database":"demo"}')
+```
 
 ### 连接管理
 
-#### `connect(self)`
+| 方法 | 返回 | 说明 |
+|---|---|---|
+| `connect()` | None | 建立连接，失败重试 `reconnect_retries` 次 |
+| `close()` | None | 释放当前连接回池 |
+| `commit()` | None | 提交事务 |
+| `rollback()` | None | 回滚事务 |
+| `transaction()` | 上下文管理器 | `with db.transaction(): ...`，异常自动回滚 |
+| `__enter__` / `__exit__` | — | `with Mysqlop(...) as db:` 自动连接/提交/关闭 |
 
-**功能：** 建立数据库连接
+`connect()` 失败抛 `SQLExecutionError`；`with db.transaction()` 内异常会回滚，并把原异常包装为 `SQLExecutionError` 后抛出（原异常保留在 `__cause__`，`except RuntimeError` 仍然有效）。
 
-**参数说明：**
-- 无
+---
 
-**返回值：**
-- 无
+## 2. 字典 / JSON 操作入口
 
-#### `close(self)`
+### `apply(spec, raise_on_error=False) -> dict`
 
-**功能：** 关闭数据库连接
-
-**参数说明：**
-- 无
-
-**返回值：**
-- 无
-
-#### `start(self)`
-
-**功能：** 建立数据库连接（与connect方法相同）
-
-**参数说明：**
-- 无
-
-**返回值：**
-- 无
-
-#### `disconnect(self)`
-
-**功能：** 关闭数据库连接（与close方法相同）
-
-**参数说明：**
-- 无
-
-**返回值：**
-- 无
-
-#### `commit(self)`
-
-**功能：** 提交事务
-
-**参数说明：**
-- 无
-
-**返回值：**
-- 无
-
-#### `rollback(self)`
-
-**功能：** 回滚事务
-
-**参数说明：**
-- 无
-
-**返回值：**
-- 无
-
-#### `transaction(self)`
-
-**功能：** 事务上下文管理器
-
-**参数说明：**
-- 无
-
-**返回值：**
-- 上下文管理器
-
-**示例：**
 ```python
-with db.transaction():
-    db.insert('users', {'name': 'John', 'age': 30})
-    db.insert('users', {'name': 'Jane', 'age': 25})
-    # 如果发生异常，事务会自动回滚
+result = db.apply({
+    "action": "select", "table": "users",
+    "conditions": {"age": {"$gt": 18}, "name": {"$like": "张%"}},
+    "order": {"age": "desc"}, "fields": ["id", "name", "age"],
+    "limit": 20, "offset": 0,
+})
 ```
 
-### 数据库操作
+返回：
 
-#### `select_db(self, dbname: str)`
-
-**功能：** 选择数据库
-
-**参数说明：**
-- `dbname` (str): 数据库名
-
-**返回值：**
-- 无
-
-#### `get_all_db(self) -> List[str]`
-
-**功能：** 获取所有数据库名
-
-**参数说明：**
-- 无
-
-**返回值：**
-- `list`: 所有数据库名列表
-
-#### `get_all_nonsys_db(self) -> List[str]`
-
-**功能：** 获取除系统数据库外的所有数据库名
-
-**参数说明：**
-- 无
-
-**返回值：**
-- `list`: 非系统数据库名列表
-
-#### `create_db(self, dbname: str, bool_autoselect: bool = True)`
-
-**功能：** 创建数据库
-
-**参数说明：**
-- `dbname` (str): 需要创建的数据库名
-- `bool_autoselect` (bool, 可选): 是否自动选择该数据库
-
-**返回值：**
-- 无
-
-#### `drop_db(self, dbname: str)`
-
-**功能：** 删除数据库
-
-**参数说明：**
-- `dbname` (str): 需要删除的数据库名
-
-**返回值：**
-- 无
-
-### 表操作
-
-#### `select_table(self, tablename: str)`
-
-**功能：** 选择表
-
-**参数说明：**
-- `tablename` (str): 表名
-
-**返回值：**
-- 无
-
-#### `get_tables(self, dbname: str = "") -> List[str]`
-
-**功能：** 获取指定数据库的所有表
-
-**参数说明：**
-- `dbname` (str, 可选): 数据库名，默认为当前选择的数据库
-
-**返回值：**
-- `list`: 表名列表
-
-#### `table_exists(self, tablename: str) -> bool`
-
-**功能：** 检查表是否存在
-
-**参数说明：**
-- `tablename` (str): 表名
-
-**返回值：**
-- `bool`: 表是否存在
-
-#### `create_table(self, tablename: str, attr_dict: Dict[str, str], primary_key: List[str] = None, bool_id: bool = True, bool_autoselect: bool = True, **kwargs)`
-
-**功能：** 创建表
-
-**参数说明：**
-- `tablename` (str): 需要创建的表名
-- `attr_dict` (dict): 字典 {列名: MySQL数据类型}, 表示表中的列及其数据类型
-- `primary_key` (list, 可选): 主键列表
-- `bool_id` (bool, 可选): 是否添加 id 为自增主键
-- `bool_autoselect` (bool, 可选): 创建表格后是否自动选择该表格
-- `**kwargs` (dict, 可选): 额外参数 (如 engine, charset, collate, indices)
-
-**返回值：**
-- 无
-
-**示例：**
 ```python
-# 创建用户表
-db.create_table(
-    'users',
-    {
-        'name': 'VARCHAR(255) NOT NULL',
-        'age': 'INT',
-        'email': 'VARCHAR(255) UNIQUE'
-    },
-    primary_key=['id'],
-    bool_id=True
-)
+{"ok": True, "action": "select", "data": [...], "count": 20, "error": None}
 ```
 
-#### `drop_table(self, tablename: str = '', if_exists: bool = True)`
+### 支持的字段
 
-**功能：** 删除表
+| 字段 | 用于 | 说明 |
+|---|---|---|
+| `action` / `operation` | 全部 | `select` `insert` `update` `delete` `upsert` `create_table` `drop_table` `batch_insert` `execute` |
+| `table` / `tablename` | 全部 | 表名；省略时使用 `select_table()` 选中的表 |
+| `conditions` | select/update/delete | 字典；见第 3 节操作符 |
+| `order` | select | 字典，`{"字段": True}` 升序、`False` 降序；也接受 `"asc"/"desc"` |
+| `fields` | select | 列表 |
+| `group_by` | select | 列表 |
+| `limit` / `offset` | select | int |
+| `bool_dict` | select | `True` 返回列式字典 |
+| `stream` | select | `True` 返回生成器（`count` 为 `None`） |
+| `size` | select/batch_insert | 流式批大小 / 批量大小 |
+| `use_query_cache` | select | 默认 `True`；`False` 时注入 `SQL_NO_CACHE` |
+| `record` | insert/upsert | 单个 dict 或 dict 列表 |
+| `records` | batch_insert | dict 列表 |
+| `values` | update | dict |
+| `unique_fields` | upsert | 列表 |
+| `ignore_duplicates` | insert | bool，使用 `INSERT IGNORE` |
+| `return_id` | insert | `True` 返回自增 ID |
+| `attr_dict` / `attributes` / `columns` | create_table | 字段定义 dict |
+| `primary_key` | create_table | 字符串或列表 |
+| `bool_id` / `bool_autoselect` | create_table | 同同名方法参数 |
+| `if_exists` | drop_table | 默认 `True` |
+| `sql` / `params` / `user_tag` | execute | 原生 SQL |
 
-**参数说明：**
-- `tablename` (str, 可选): 表名，默认为当前选择的表
-- `if_exists` (bool, 可选): 是否添加IF EXISTS子句
+### 各 action 的返回
 
-**返回值：**
-- 无
+| action | `data` | `count` |
+|---|---|---|
+| `select` | 列表 / 列式字典 / 生成器 | 行数（stream 时 `None`） |
+| `insert` | 自增 ID（`return_id=True`）或 `None` | 插入条数 |
+| `update` | 影响行数（int） | 影响行数 |
+| `delete` | 影响行数（int） | 影响行数 |
+| `upsert` | `True` | 1 |
+| `batch_insert` | 总插入条数 | 总条数 |
+| `create_table` / `drop_table` | 方法返回值（通常 `None`） | `None` |
+| `execute` | 原始结果 | 结果行数（能推算时） |
 
-#### `purge(self, tablename: str = '')`
+失败时：
 
-**功能：** 清空表数据
-
-**参数说明：**
-- `tablename` (str, 可选): 表名，默认为当前选择的表
-
-**返回值：**
-- 无
-
-### 数据操作
-
-#### `insert(self, tablename: str = '', record: Union[Dict[str, Any], List[Dict[str, Any]]] = None, ignore_duplicates: bool = False, return_id: bool = False, **kwargs)`
-
-**功能：** 插入数据
-
-**参数说明：**
-- `tablename` (str, 可选): 表名，默认为当前选择的表
-- `record` (dict/list, 可选): 要插入的记录或记录列表
-- `ignore_duplicates` (bool, 可选): 是否忽略重复记录
-- `return_id` (bool, 可选): 是否返回插入ID
-- `**kwargs` (dict, 可选): 其他参数
-
-**返回值：**
-- `int` 或 `None`: 如果return_id为True，返回插入ID；否则返回None
-
-**示例：**
 ```python
-# 插入单条记录
-user_id = db.insert('users', {'name': 'John', 'age': 30}, return_id=True)
-print(f"插入的用户ID: {user_id}")
-
-# 批量插入
-users = [
-    {'name': 'Alice', 'age': 28},
-    {'name': 'Bob', 'age': 32},
-    {'name': 'Charlie', 'age': 25}
-]
-db.insert('users', users)
-print("批量插入完成")
+{"ok": False, "action": "select", "data": None, "count": None, "error": "..."}
 ```
 
-#### `select(self, tablename: str = "", conditions: Dict = None, order: Dict[str, bool] = None, fields: List[str] = None, limit: int = None, offset: int = None, bool_dict: bool = False, stream: bool = False, size: int = 5000, use_server_side_cursor: bool = True, **kwargs) -> Union[list[dict[str, Any]], dict[str, Any], Generator[dict[str, Any], None, None]]`
+### 完整示例
 
-**功能：** 查询数据
-
-**参数说明：**
-- `tablename` (str, 可选): 表名，默认为当前选择的表
-- `conditions` (dict, 可选): 查询条件
-- `order` (dict, 可选): 排序 {列名: 是否升序}
-- `fields` (list, 可选): 要查询的字段列表
-- `limit` (int, 可选): 限制返回记录数
-- `offset` (int, 可选): 跳过前N条记录
-- `bool_dict` (bool, 可选): 是否以字典形式返回结果 {列名: [列值列表]}
-- `stream` (bool, 可选): 是否以流式方式返回结果，优先级高于bool_dict
-- `size` (int, 可选): 流式查询时的批量大小
-- `use_server_side_cursor` (bool, 可选): 是否使用服务器端游标（减少内存使用）
-- `**kwargs` (dict, 可选): 其他参数
-
-**返回值：**
-- 如果stream为True: 返回结果迭代器
-- 如果bool_dict为False: 返回查询结果列表
-- 如果bool_dict为True: 返回字典 {列名: [列值列表]}
-
-**示例：**
 ```python
-# 基本查询
-users = db.select('users')
-print(users)
+# 建表
+db.apply({"action": "create_table", "table": "t_user",
+          "attributes": {"id": "INT AUTO_INCREMENT PRIMARY KEY",
+                         "name": "VARCHAR(64)", "age": "INT"}})
 
-# 带条件查询
-adult_users = db.select('users', conditions={'age': {'>=': 18}})
-print(adult_users)
+# 插入
+db.apply({"action": "insert", "table": "t_user",
+          "record": {"name": "张三", "age": 20}, "return_id": True})
 
-# 带排序和限制
-users_sorted = db.select('users', order={'age': False}, limit=10)
-print(users_sorted)
+# 批量插入（默认整批一个事务）
+db.apply({"action": "batch_insert", "table": "t_user",
+          "records": [{"name": "李四", "age": 21}, {"name": "王五", "age": 22}]})
 
-# 只查询特定字段
-user_names = db.select('users', fields=['name', 'email'])
-print(user_names)
+# 查询
+db.apply({"action": "select", "table": "t_user",
+          "conditions": {"age": {"$gte": 21}}, "order": {"age": False}})
 
-# 流式查询（适合大数据量）
-for user in db.select('users', stream=True, size=1000):
-    print(user)
+# 更新
+db.apply({"action": "update", "table": "t_user",
+          "values": {"age": 23}, "conditions": {"name": "李四"}})
+
+# upsert
+db.apply({"action": "upsert", "table": "t_user",
+          "record": {"id": 1, "name": "张三", "age": 24},
+          "unique_fields": ["id"]})
+
+# 原生 SQL
+db.apply({"action": "execute", "sql": "SHOW TABLES"})
 ```
 
-#### `update(self, tablename: str = '', update_values: Dict[str, Any] = None, conditions: Dict = None, **kwargs)`
+---
 
-**功能：** 更新数据
+## 3. 查询条件（字典）
 
-**参数说明：**
-- `tablename` (str, 可选): 表名，默认为当前选择的表
-- `update_values` (dict, 可选): 要更新的值
-- `conditions` (dict, 可选): 更新条件
-- `**kwargs` (dict, 可选): 其他参数
-
-**返回值：**
-- `bool`: 更新是否成功
-
-**示例：**
 ```python
-# 更新用户信息
-db.update('users', {'age': 31}, conditions={'name': 'John'})
-print("用户信息更新成功")
-
-# 批量更新
-db.update('users', {'status': 'active'}, conditions={'age': {'>=': 18}})
-print("批量更新成功")
+conditions = {
+    "age": 18,                          # 等于
+    "age": {"$gt": 18},                 # 大于
+    "name": {"$like": "张%"},           # LIKE
+    "id": {"$in": [1, 2, 3]},           # IN
+    "age": {"$between": [18, 30]},      # BETWEEN
+    "deleted_at": {"$is": None},        # IS NULL
+    "deleted_at": {"$isNot": None},     # IS NOT NULL
+    "a": {"$eq": 1, "$lt": 10},         # 同一字段多条件（AND）
+}
 ```
 
-#### `delete(self, tablename: str = '', conditions: Dict = None, **kwargs)`
+操作符大小写不敏感（`$isNot` / `$ISNOT` 均可）。支持：
 
-**功能：** 删除数据
+`>` `<` `>=` `<=` `=` `!=` `<>` `LIKE` `NOT LIKE` `IN` `NOT IN`
+`BETWEEN` `NOT BETWEEN` `IS` `IS NOT`，以及 `$gt $lt $gte $lte $eq $ne $like $nlike $in $nin $between $nbetween $is $isNot $regex`。
 
-**参数说明：**
-- `tablename` (str, 可选): 表名，默认为当前选择的表
-- `conditions` (dict, 可选): 删除条件
-- `**kwargs` (dict, 可选): 其他参数
+顶层还支持 `$or` / `$and`：
 
-**返回值：**
-- `bool`: 删除是否成功
-
-**示例：**
 ```python
-# 删除特定用户
-db.delete('users', conditions={'name': 'John'})
-print("用户删除成功")
-
-# 批量删除
-db.delete('users', conditions={'age': {'<': 18}})
-print("批量删除成功")
+{"$or": [{"age": {"$lt": 18}}, {"age": {"$gt": 60}}]}
 ```
 
-#### `paginate(self, tablename: str = "", conditions: Dict = None, fields: List[str] = None, order: Dict[str, bool] = None, page: int = 1, page_size: int = 100) -> Tuple[List[Dict[str, Any]], int]`
+---
 
-**功能：** 分页查询
+## 4. 方法参考
 
-**参数说明：**
-- `tablename` (str, 可选): 表名，默认为当前选择的表
-- `conditions` (dict, 可选): 查询条件
-- `fields` (list, 可选): 要查询的字段列表
-- `order` (dict, 可选): 排序 {列名: 是否升序}
-- `page` (int, 可选): 页码，从1开始
-- `page_size` (int, 可选): 每页记录数
+### 4.1 写入
 
-**返回值：**
-- `tuple`: (当前页数据, 总记录数)
+#### `insert(tablename="", record=None, ignore_duplicates=False, return_id=False, **kwargs)`
 
-**示例：**
+- `record`：单个 dict 或 dict 列表。
+- `ignore_duplicates=True` → `INSERT IGNORE`。
+- `return_id=True` → 返回最后插入 ID，否则返回 `None`。
+- 异常：`ValueError`（参数非法）、`SQLExecutionError`（执行失败）。
+
 ```python
-# 分页查询第2页，每页10条
-users, total = db.paginate('users', page=2, page_size=10)
-print(f"第2页用户数据: {users}")
-print(f"总用户数: {total}")
+new_id = db.insert("t_user", {"name": "赵六", "age": 30}, return_id=True)
 ```
 
-### 高级功能
+#### `update(tablename="", update_values=None, conditions=None, **kwargs) -> int`
 
-#### `analyze_query(self, sql: str, args: Optional[Union[tuple, dict, list]] = None) -> Dict[str, Any]`
+返回影响行数。`conditions` 为空时更新全表（请谨慎）。
 
-**功能：** 分析查询执行计划并提供优化建议
-
-**参数说明：**
-- `sql` (str): SQL查询语句
-- `args` (tuple/dict/list, 可选): 查询参数
-
-**返回值：**
-- `dict`: 分析报告
-
-#### `shard_query(self, tablename: str, id_field: str, conditions: Dict = None, fields: List[str] = None, shard_size: int = 10000, process_func: Callable = None)`
-
-**功能：** 分片查询大表，自动按主键或指定字段进行分片查询
-
-**参数说明：**
-- `tablename` (str): 表名
-- `id_field` (str): 用于分片的ID字段（应该有索引）
-- `conditions` (dict, 可选): 查询条件
-- `fields` (list, 可选): 要查询的字段列表
-- `shard_size` (int, 可选): 每个分片大小
-- `process_func` (callable, 可选): 处理每个分片数据的函数
-
-**返回值：**
-- `list`: 处理结果列表，如果没有process_func则返回所有数据
-
-**示例：**
 ```python
-def process_shard(data):
-    """处理每个分片的数据"""
-    # 计算分片内的平均年龄
-    if not data:
-        return 0
-    total_age = sum(user['age'] for user in data)
-    return total_age / len(data)
-
-# 分片查询并处理结果
-avg_ages = db.shard_query('users', 'id', process_func=process_shard)
-print(f"各分片的平均年龄: {avg_ages}")
-print(f"总体平均年龄: {sum(avg_ages) / len(avg_ages)}")
+n = db.update("t_user", {"age": 31}, {"name": "赵六"})
 ```
 
-#### `join(self, main_table: str, joins: List[Tuple[str, str, JoinType, Dict[str, str]]], conditions: Dict = None, fields: Dict[str, List[str]] = None, order: Dict[str, bool] = None, limit: int = None, offset: int = None, bool_dict: bool = False, **kwargs)`
+#### `delete(tablename="", conditions=None, **kwargs) -> int`
 
-**功能：** 执行连接查询
+返回删除行数；`conditions` 为空时清空全表。
 
-**参数说明：**
-- `main_table` (str): 主表
-- `joins` (list): 连接表定义 [(表名, 别名, 连接类型, {主表字段: 连接表字段}), ...]
-- `conditions` (dict, 可选): 查询条件
-- `fields` (dict, 可选): 查询字段 {表别名: [字段名, ...], ...}
-- `order` (dict, 可选): 排序 {字段名: 是否升序}
-- `limit` (int, 可选): 限制返回记录数
-- `offset` (int, 可选): 跳过前N条记录
-- `bool_dict` (bool, 可选): 返回格式为 True 字典Dict[str, Any] False 列表List[Dict[str, Any]]
-- `**kwargs` (dict, 可选): 其他参数
+#### `upsert(tablename, record, unique_fields, **kwargs) -> bool`
 
-**返回值：**
-- 查询结果
+`INSERT ... ON DUPLICATE KEY UPDATE`；`unique_fields` 中的字段不参与更新。
 
-**示例：**
+#### `batch_insert(tablename, records, size=1000, atomic=True, **kwargs) -> int`
+
+- 分片执行 `INSERT`，返回总插入条数。
+- `atomic=True`（默认）：所有批次同一事务，任一批失败整体回滚；`atomic=False` 按批写入，已提交的批次不会回滚。
+
+### 4.2 查询
+
+#### `select(tablename="", conditions=None, order=None, fields=None, group_by=None, limit=None, offset=None, bool_dict=False, stream=False, size=5000, use_index_hint=False, use_server_side_cursor=True, use_query_cache=True, user_tag=None, **kwargs)`
+
+| 返回形态 | 条件 |
+|---|---|
+| `List[dict]` | 默认 |
+| `Dict[str, List]` | `bool_dict=True` |
+| `Generator[dict]` | `stream=True`（服务端游标，减少内存） |
+
+- `conditions/order` 为字典，`fields/group_by` 为列表。
+- `stream=True` 时 `size` 控制每次读取量；生成器结束时才记录历史。
+- `use_query_cache=False` 才会注入 `SQL_NO_CACHE`。
+
+```python
+rows = db.select("t_user", conditions={"age": {"$gt": 18}},
+                 order={"age": False}, fields=["id", "name"], limit=10)
+
+cols = db.select("t_user", fields=["name"], bool_dict=True)
+# {"name": ["张三", "李四"]}
+
+for row in db.select("t_user", stream=True, size=1000):
+    ...
+```
+
+#### `paginate(tablename="", conditions=None, fields=None, order=None, page=1, page_size=100) -> (List[dict], int)`
+
+返回 `(当前页数据, 总条数)`。
+
+#### `join(main_table, joins, conditions=None, fields=None, order=None, limit=None, offset=None, bool_dict=False, **kwargs)`
+
+`joins` 为 `[(表名, 别名, JoinType, {主表字段: 连接表字段})]`。
+
 ```python
 from hzgt.tools import JoinType
-
-# 执行内连接查询
-results = db.join(
-    'users',
-    [('orders', 'o', JoinType.INNER, {'id': 'user_id'})],
-    conditions={'users.age': {'>=': 18}},
-    fields={'users': ['name', 'age'], 'o': ['order_id', 'amount']}
-)
-print(results)
+rows = db.join("t_user", [("t_order", "o", JoinType.LEFT, {"id": "user_id"})],
+               fields={"t0": ["id", "name"], "o": ["amount"]})
 ```
 
-## 上下文管理器
+#### `shard_query(tablename, id_field, conditions=None, fields=None, shard_size=10000, process_func=None)`
 
-Mysqlop 类支持上下文管理器协议，可以使用 `with` 语句自动管理连接：
+按主键 keyset 分片（`id > last_id` + `LIMIT`），适合大表遍历。
+
+- 若 `fields` 不含 `id_field`，结果会自动补上该列以推进分片。
+- `process_func(shard_rows)` 的返回值非空时会收集到结果列表。
 
 ```python
-with Mysqlop(host='localhost', user='root', password='password', database='test_db') as db:
-    db.insert('users', {'name': 'John', 'age': 30})
-    result = db.select('users')
-    print(result)
-# 离开上下文时，连接会自动关闭
+def handle(rows):
+    return len(rows)
+
+total = sum(db.shard_query("t_log", "id", shard_size=5000, process_func=handle))
 ```
 
-## 错误处理
+#### `analyze_query(sql, args=None) -> dict`
 
-Mysqlop 类内部会捕获并记录数据库操作中的错误，同时提供详细的错误信息。如果需要自定义错误处理，可以通过捕获 `RuntimeError` 异常来实现。
+执行 `EXPLAIN` 并返回分析结果。
 
-## 注意事项
+### 4.3 库 / 表管理
 
-1. **无需编写 SQL 语句**：所有数据库操作都通过方法调用完成，内部会自动生成和执行 SQL 语句
-2. **参数化查询**：内部使用参数化查询，防止 SQL 注入攻击
-3. **连接池管理**：支持连接池，提高并发性能
-4. **自动重连**：支持自动重连功能，提高稳定性
-5. **流式查询**：支持流式查询，适合处理大数据量
-6. **SQL 历史记录**：支持 SQL 执行历史记录，方便调试和审计
-7. **事务支持**：支持事务处理，确保数据一致性
+| 方法 | 说明 |
+|---|---|
+| `select_db(dbname)` | 切换数据库 |
+| `select_table(tablename)` | 记住当前表（`apply` 可省略 `table`） |
+| `get_curdb()` / `get_curtable()` / `get_curuser()` | 当前库 / 表 / 用户 |
+| `get_version()` | 服务器版本 |
+| `get_all_db()` / `get_all_nonsys_db()` | 所有库 / 非系统库 |
+| `get_tables(dbname="")` | 表列表 |
+| `get_columns(tablename)` | 列信息 |
+| `get_table_index(tablename="")` | 索引信息（`SHOW INDEX`，字段为 `Key_name/Column_name/...`） |
+| `table_exists(tablename)` | bool |
+| `create_db(dbname, bool_autoselect=True)` / `drop_db(dbname)` | 建/删库 |
+| `create_table(tablename, attr_dict, primary_key=None, bool_id=True, bool_autoselect=True)` | 建表；参数名 `attr_dict` 保持不变 |
+| `drop_table(tablename="", if_exists=True)` / `purge(tablename="")` | 删表 / 清空表 |
+| `get_permissions()` | `{库名: [权限...]}` |
+| `change_passwd(username, new_password, host="localhost")` | 改密码 |
 
-## 条件表达式
+### 4.4 历史记录
 
-Mysqlop 支持多种条件表达式，用于 `select`、`update`、`delete` 等方法的 `conditions` 参数：
+| 方法 | 说明 |
+|---|---|
+| `get_all_sql_history() -> List[dict]` | 全部历史，13 个键：`id, sql, params, execution_time, duration, status, affected_rows, result_count, error_message, database, table, operation_type, user_tag` |
+| `get_sql_history_statistics()` | 统计信息 |
+| `clear_sql_history(keep_recent=0)` | 清理历史 |
+| `export_sql_history(file_path)` / `import_sql_history(file_path)` | 导入导出 |
+| `enable_sql_history_auto_save(save_path)` / `disable_sql_history_auto_save()` | 自动落盘 |
+| `print_sql_history(count=10)` | 打印最近 N 条 |
 
-### 基本操作符
+---
 
-- `{'age': 18}`: 等于 (age = 18)
-- `{'age': {'>': 18}}`: 大于 (age > 18)
-- `{'age': {'<': 18}}`: 小于 (age < 18)
-- `{'age': {'>=': 18}}`: 大于等于 (age >= 18)
-- `{'age': {'<=': 18}}`: 小于等于 (age <= 18)
-- `{'age': {'!=': 18}}`: 不等于 (age != 18)
-- `{'name': {'LIKE': '%John%'}}`: 模糊匹配 (name LIKE '%John%')
-- `{'age': {'IN': [18, 20, 22]}}`: 包含于 (age IN (18, 20, 22))
-- `{'age': {'BETWEEN': [18, 30]}}`: 介于 (age BETWEEN 18 AND 30)
-- `{'email': None}`: 为空 (email IS NULL)
+## 5. 异常
 
-### 逻辑组合
+| 场景 | 异常 |
+|---|---|
+| 连接失败 / 执行失败 | `SQLExecutionError`（`RuntimeError` 子类） |
+| 表名/条件/参数非法 | `ValueError` |
+| 当前未选表却调用依赖表的方法 | `RuntimeError` |
+| 连接池等待超时 | `RuntimeError("连接池已满，无法获取连接")` |
 
-- `{'$and': [{'age': {'>=': 18}}, {'age': {'<=': 30}}]}`: 并且 (age >= 18 AND age <= 30)
-- `{'$or': [{'age': {'<': 18}}, {'age': {'>': 60}}]}`: 或者 (age < 18 OR age > 60)
+`apply()` 默认捕获为 `{"ok": False, "error": "..."}`，不抛异常。
 
-## 排序表达式
+---
 
-排序表达式用于 `select` 方法的 `order` 参数：
+## 6. 行为约定
 
-- `{'age': True}`: 按年龄升序排序
-- `{'age': False}`: 按年龄降序排序
-- `{'name': True, 'age': False}`: 先按姓名升序，再按年龄降序
+- `update` / `delete` 返回影响行数。
+- 连接为 `autocommit=False`：非事务下 DML/DDL 自动提交；需要多语句原子性请用 `with db.transaction():`。
+- `batch_insert` 默认原子；需要部分写入时传 `atomic=False`。
+- 流式查询默认不改写 SQL；需要 `SQL_NO_CACHE` 时传 `use_query_cache=False`。
+- `get_table_index` 返回 `SHOW INDEX` 字段（`Column_name` / `Key_name`）。
+
+---
+
+## 7. 内部结构
+
+对外入口为 `Mysqlop`，构造参数、公开方法签名、返回值与异常行为保持一致；
+`from_dict / from_json / open / apply` 与直接调用底层方法并存。
+
+内部实现位于 `hzgt/tools/SQL/sqlcore/mysql_runtime.py`，按职责拆分：
+
+| 协作者 | 职责 |
+|---|---|
+| `MySQLState` | 连接、当前库/表、事务标记的共享状态 |
+| `MySQLHistoryManager` | 历史记录写入、统计、导入导出 |
+| `MySQLConnectionManager` | 取还连接、重试、提交/回滚、`transaction()` |
+| `MySQLExecutor` | 单条/批量/流式 SQL 执行、自动提交 |
+| `MySQLMeta` | 元数据查询、建删库表、权限与改密 |
+| `MySQLDataAccess` | 增删改查、upsert、分页/分片/连接/批量 |
+
+这些类属于实现细节，不建议外部直接依赖；日常使用继续面向 `Mysqlop` 即可。

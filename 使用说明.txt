@@ -1,0 +1,3 @@
+将.pypirc放入用户目录
+运行build.bat
+调整uptopypi.bat并运行
