@@ -1,22 +1,33 @@
-
 # -*- coding: utf-8 -*-
-import csv
+"""SQLite 操作类与 SQL 构建器。
+
+提供建表、字典式增删改查、真实事务、批量写入、CSV 与备份；
+无事务时每条语句独立连接，事务/``with`` 上下文复用持久连接。
+"""
+
 import re
 import sqlite3
-from enum import Enum
+from contextlib import contextmanager
 from logging import Logger
 from typing import Dict, Optional, Any, List, Tuple, Union
 
-from .sqlcore import SQLutilop, QueryBuilder, DBAdapter
+from .sqlcore import SQLutilop, QueryBuilder, DBAdapter, JoinType
+from .sqlcore.conditions import build_where_clause
+from .sqlcore.spec import apply_spec
+from .sqlcore.constants import AVAILABLE_OPERATORS_UPPER
+from .sqlcore.sqlhistory import print_history_summary
+from .sqlcore.sqlite_runtime import (
+    SQLiteState,
+    SQLiteHistoryManager,
+    SQLiteConnectionManager,
+    SQLiteExecutor,
+    SQLiteMeta,
+    SQLiteDataAccess,
+    SQLiteMaintenance,
+)
+from .._dictutil import load_spec, ok, error, count_rows, select_section
 from ...core.log import set_log
-
-
-class JoinType(Enum):
-    """连接类型枚举"""
-    INNER = "INNER JOIN"
-    LEFT = "LEFT JOIN"
-    RIGHT = "RIGHT JOIN"
-    FULL = "FULL OUTER JOIN"  # SQLite不完全支持FULL JOIN
+from ...exceptions import SQLExecutionError
 
 
 class SQLiteAdapter(DBAdapter):
@@ -53,10 +64,15 @@ class SQLiteAdapter(DBAdapter):
 
     def close_connection(self, connection: sqlite3.Connection):
         """关闭数据库连接"""
-        if connection:
+        if not connection:
+            return
+        try:
             connection.close()
-            if self.logger:
-                self.logger.debug("SQLite数据库连接已关闭")
+        except sqlite3.ProgrammingError:
+            # 连接已关闭，重复 close 直接忽略
+            pass
+        if self.logger:
+            self.logger.debug("SQLite数据库连接已关闭")
 
     def execute_query(self, connection: sqlite3.Connection, sql: str,
                       params: Any = None) -> Tuple[List[Dict[str, Any]], int]:
@@ -90,7 +106,7 @@ class SQLiteAdapter(DBAdapter):
         except sqlite3.Error as e:
             if self.logger:
                 self.logger.error(f"执行SQL失败: {sql} | 参数: {params} | 错误: {e}")
-            raise RuntimeError(e) from None
+            raise SQLExecutionError(e) from e
         finally:
             if cursor:
                 cursor.close()
@@ -197,111 +213,11 @@ class SQLiteQueryBuilder(QueryBuilder):
     @staticmethod
     def escape_identifier(identifier: str) -> str:
         """转义标识符(表名、列名)"""
-        return f'"{identifier.replace("`", "")}"'
+        return '"' + identifier.replace('"', '""') + '"'
 
     def _build_where_clause(self, conditions: Optional[Dict]) -> Tuple[str, List]:
-        """构建WHERE子句和参数"""
-        if not conditions:
-            return "", []
-
-        where_parts = []
-        params = []
-
-        # 处理逻辑组合
-        if '$or' in conditions or '$and' in conditions:
-            if '$or' in conditions:
-                subclauses = []
-                for subcond in conditions['$or']:
-                    subwhere, subparams = self._build_where_clause(subcond)
-                    if subwhere:
-                        subclauses.append(f"({subwhere})")
-                        params.extend(subparams)
-                if subclauses:
-                    where_parts.append(f"({' OR '.join(subclauses)})")
-
-            if '$and' in conditions:
-                subclauses = []
-                for subcond in conditions['$and']:
-                    subwhere, subparams = self._build_where_clause(subcond)
-                    if subwhere:
-                        subclauses.append(f"({subwhere})")
-                        params.extend(subparams)
-                if subclauses:
-                    where_parts.append(f"({' AND '.join(subclauses)})")
-
-            # 处理其余普通条件
-            other_conditions = {k: v for k, v in conditions.items()
-                                if k not in ('$or', '$and')}
-            if other_conditions:
-                subwhere, subparams = self._build_where_clause(other_conditions)
-                if subwhere:
-                    where_parts.append(subwhere)
-                    params.extend(subparams)
-        else:
-            # 处理普通条件
-            for column, value in conditions.items():
-                # 跳过特殊键
-                if column.startswith('$'):
-                    continue
-
-                # 转义列名
-                safe_col = self.escape_identifier(column.strip())
-
-                if isinstance(value, dict):
-                    # 处理操作符条件
-                    for op_symbol, op_value in value.items():
-                        # 映射操作符
-                        op_map = {
-                            '>': '>', '<': '<', '>=': '>=', '<=': '<=',
-                            '=': '=', '!=': '!=', '<>': '<>',
-                            'LIKE': 'LIKE', 'NOT LIKE': 'NOT LIKE',
-                            'IN': 'IN', 'NOT IN': 'NOT IN',
-                            'BETWEEN': 'BETWEEN', 'NOT BETWEEN': 'NOT BETWEEN',
-                            'IS': 'IS', 'IS NOT': 'IS NOT',
-                            # MongoDB风格操作符
-                            '$gt': '>', '$lt': '<', '$gte': '>=', '$lte': '<=',
-                            '$eq': '=', '$ne': '!=',
-                            '$like': 'LIKE', '$nlike': 'NOT LIKE',
-                            '$in': 'IN', '$nin': 'NOT IN',
-                            '$between': 'BETWEEN', '$nbetween': 'NOT BETWEEN',
-                            '$is': 'IS', '$isNot': 'IS NOT',
-                        }
-
-                        op = op_map.get(
-                            op_symbol.lower() if op_symbol.startswith('$') else op_symbol
-                        )
-                        if not op:
-                            raise ValueError(f"无效操作符: {op_symbol}")
-
-                        if op in ('BETWEEN', 'NOT BETWEEN'):
-                            if not isinstance(op_value, (list, tuple)) or len(op_value) != 2:
-                                raise ValueError(f"{op} 需要两个值的列表")
-                            where_parts.append(f"{safe_col} {op} ? AND ?")
-                            params.extend(op_value)
-                        elif op in ('IN', 'NOT IN'):
-                            if not isinstance(op_value, (list, tuple)):
-                                raise ValueError(f"{op} 需要列表或元组")
-                            placeholders = ', '.join(['?'] * len(op_value))
-                            where_parts.append(f"{safe_col} {op} ({placeholders})")
-                            params.extend(op_value)
-                        elif op in ('IS', 'IS NOT'):
-                            # IS NULL 和 IS NOT NULL 不需要参数
-                            where_parts.append(f"{safe_col} {op} NULL"
-                                               if op_value is None else f"{safe_col} {op} ?")
-                            if op_value is not None:
-                                params.append(op_value)
-                        else:
-                            where_parts.append(f"{safe_col} {op} ?")
-                            params.append(op_value)
-                else:
-                    # 简单等值条件
-                    if value is None:
-                        where_parts.append(f"{safe_col} IS NULL")
-                    else:
-                        where_parts.append(f"{safe_col} = ?")
-                        params.append(value)
-
-        return (" AND ".join(where_parts), params) if where_parts else ("", [])
+        """构建 WHERE 子句和参数（复用 sqlcore.conditions 的共享实现）。"""
+        return build_where_clause(conditions, self.escape_identifier, "?")
 
     def build_select(self,
                      tablename: str,
@@ -400,19 +316,8 @@ class SQLiteQueryBuilder(QueryBuilder):
 
         sql = f"INSERT OR {conflict_action} INTO {safe_table} ({fields_str}) VALUES "
 
-        if is_batch:
-            # SQLite不支持多行语法，需要返回多个语句
-            placeholders = []
-            for i in range(len(records)):
-                placeholders.append(values_placeholder)
-
-            sql += values_placeholder
-
-            # 如果是批量插入，我们需要单独处理每个INSERT
-            # 返回单条SQL和所有值，在上层函数中处理实际的批量执行
-
-        else:
-            sql += values_placeholder
+        # SQLite 单条语句只支持一组占位符，批量由上层 executemany 处理
+        sql += values_placeholder
 
         # SQLite ON CONFLICT 子句 (类似于MySQL的ON DUPLICATE KEY UPDATE)
         if conflict_columns and kwargs.get("update_on_conflict") and not ignore:
@@ -648,7 +553,20 @@ class SQLiteQueryBuilder(QueryBuilder):
 
 
 class SQLiteop(SQLutilop):
-    """SQLite操作工具，基于抽象框架实现"""
+    """SQLite 操作工具，基于抽象框架实现。
+
+    这是唯一对外入口：内部按职责拆成连接 / 事务、语句执行、元数据与
+    库表、数据操作、维护与历史记录等多个协作者（见
+    :mod:`hzgt.tools.SQL.sqlcore.sqlite_runtime`），``SQLiteop`` 只做组合与委托，
+    构造参数和全部公开方法签名保持不变。
+
+    既可以直接调用 ``select/insert/update/delete`` 等方法，也可以用
+    :meth:`apply` 以字典 / JSON 描述一次操作。
+
+    Args:
+        db_name: SQLite 数据库文件路径。
+        logger: 日志记录器；省略时创建 ``logs/sqlite`` 默认记录器。
+    """
 
     def __init__(self, db_name: str, logger: Optional[Logger] = None):
         """
@@ -665,7 +583,61 @@ class SQLiteop(SQLutilop):
         self.adapter = SQLiteAdapter(db_name, self.logger)
         self.query_builder = SQLiteQueryBuilder(self.logger)
 
-        self.__selected_table = None
+        # 运行状态由协作类共享；对外仍通过 select_table/get_curtable 使用
+        self._state = SQLiteState(db_name)
+
+        # SQL 历史记录：构造签名保持不变，默认开启，可通过 enable_history 关闭
+        self.enable_history = True
+        self._history_manager = SQLiteHistoryManager(
+            state=self._state,
+            enabled=lambda: self.enable_history,
+            logger=self.logger,
+        )
+
+        # 连接、持久连接与嵌套事务
+        self._conn_manager = SQLiteConnectionManager(
+            adapter=self.adapter,
+            logger=self.logger,
+            state=self._state,
+            history=self._history_manager,
+        )
+
+        # 底层语句执行（自动提交、历史记录）
+        self._executor = SQLiteExecutor(
+            adapter=self.adapter,
+            logger=self.logger,
+            state=self._state,
+            history=self._history_manager,
+            connection=self._conn_manager,
+        )
+
+        # 元数据与库/表管理
+        self._meta = SQLiteMeta(
+            builder=self.query_builder,
+            logger=self.logger,
+            state=self._state,
+            executor=self._executor,
+        )
+
+        # 业务数据操作（增删改查、分页、upsert、批量插入）
+        self._data = SQLiteDataAccess(
+            builder=self.query_builder,
+            logger=self.logger,
+            state=self._state,
+            executor=self._executor,
+            connection=self._conn_manager,
+            meta=self._meta,
+        )
+
+        # 维护能力（WAL、CSV、脚本、备份）
+        self._maintenance = SQLiteMaintenance(
+            adapter=self.adapter,
+            logger=self.logger,
+            state=self._state,
+            executor=self._executor,
+            data=self._data,
+            meta=self._meta,
+        )
 
         self.logger.info(f'SQLite工具初始化完成，数据库: {db_name}')
 
@@ -678,6 +650,86 @@ class SQLiteop(SQLutilop):
         """
         return set_log("hzgt.sqlite", fpath="logs", fname="sqlite")
 
+    # ------------------ 连接与事务 ------------------
+    def connect(self) -> sqlite3.Connection:
+        """建立（或复用）持久连接，供事务与 ``with`` 上下文使用。"""
+        return self._conn_manager.connect()
+
+    def close(self) -> None:
+        """关闭持久连接；存在未提交事务时先回滚。"""
+        self._conn_manager.close()
+
+    def commit(self) -> None:
+        """提交持久连接上的事务。"""
+        self._conn_manager.commit()
+
+    def rollback(self) -> None:
+        """回滚持久连接上的事务。"""
+        self._conn_manager.rollback()
+
+    def _begin_transaction(self) -> None:
+        """开始事务（委托 :class:`SQLiteConnectionManager`，支持嵌套计数）。"""
+        self._conn_manager.begin_transaction()
+
+    def _end_transaction(self, commit: bool = True) -> None:
+        """结束事务（委托 :class:`SQLiteConnectionManager`）。"""
+        self._conn_manager.end_transaction(commit)
+
+    @contextmanager
+    def transaction(self):
+        """事务上下文管理器。
+
+        委托 :meth:`SQLiteConnectionManager.transaction`；异常时回滚并包装为
+        :data:`~hzgt.exceptions.SQLExecutionError`。``with db.transaction():``
+        用法不变，嵌套时只有最外层提交 / 回滚。
+        """
+        with self._conn_manager.transaction():
+            yield
+
+    def _acquire_connection(self) -> Tuple[sqlite3.Connection, bool]:
+        """返回 ``(连接, 是否由本次调用负责关闭)``；事务中复用持久连接。"""
+        return self._conn_manager.acquire()
+
+    def _release_connection(self, connection: sqlite3.Connection, owned: bool) -> None:
+        """释放 :meth:`_acquire_connection` 返回的连接。"""
+        self._conn_manager.release(connection, owned)
+
+    # ------------------ 字典 / JSON 式入口 ------------------
+    @classmethod
+    def from_dict(cls, cfg: Union[Dict[str, Any], str]) -> "SQLiteop":
+        """根据字典或 JSON 字符串创建实例。
+
+        用法::
+
+            db = SQLiteop.from_dict({"db_name": "demo.db"})
+            db.apply({"action": "create_table", "table": "user",
+                      "columns": {"id": "INTEGER PRIMARY KEY", "name": "TEXT"}})
+            db.apply({"action": "insert", "table": "user", "record": {"id": 1, "name": "a"}})
+
+        配置中也允许嵌套在 ``{"sqlite": {...}}`` 下。
+        """
+        data = load_spec(cfg)
+        data = select_section(data, "sqlite")
+        db_name = (data.get("db_name") or data.get("database")
+                   or data.get("path") or data.get("db"))
+        if not db_name:
+            raise ValueError("SQLite 配置缺少 db_name/database/path")
+        return cls(str(db_name), logger=data.get("logger"))
+
+    @classmethod
+    def from_json(cls, text: str) -> "SQLiteop":
+        """同 :meth:`from_dict`，显式声明入参为 JSON 字符串。"""
+        return cls.from_dict(text)
+
+    @classmethod
+    def open(cls, cfg: Union[Dict[str, Any], str]) -> "SQLiteop":
+        """构造实例（SQLite 按语句建立连接，无额外连接步骤）。"""
+        return cls.from_dict(cfg)
+
+    def apply(self, spec: Union[Dict[str, Any], str], raise_on_error: bool = False) -> Dict[str, Any]:
+        """用一条字典 / JSON 完成一次数据库操作，返回统一结构。"""
+        return apply_spec(self, spec, raise_on_error, dialect="sqlite")
+
     def execute(self, sql: str, args: Optional[Union[tuple, dict, list]] = None) -> Any:
         """
         执行SQL语句
@@ -687,49 +739,19 @@ class SQLiteop(SQLutilop):
             args: 参数
 
         Returns:
-            执行结果
+            - 读取型语句（SELECT/PRAGMA/WITH/EXPLAIN/DESCRIBE）：结果列表（无结果时为 ``[]``）
+            - 写入/DDL 语句：影响行数（int）
+
+        Raises:
+            SQLExecutionError: 执行失败
         """
-        connection = None
-        try:
-            connection = self.adapter.get_connection()
-            results, rowcount = self.adapter.execute_query(connection, sql, args)
-            if sql.strip().upper().startswith(('INSERT', 'UPDATE', 'DELETE')):
-                connection.commit()
-            return results if results else rowcount
-        except Exception as e:
-            if connection:
-                connection.rollback()
-            self.logger.error(f"执行SQL失败: {sql} | 参数: {args} | 错误: {e}")
-            raise RuntimeError(e) from None
-        finally:
-            if connection:
-                self.adapter.close_connection(connection)
+        return self._executor.execute(sql, args)
 
     def executemany(self, sql: str, args_list: List[Union[tuple, dict]]) -> Any:
-        """批量执行SQL语句"""
-        if not args_list:
-            return None
+        """批量执行SQL语句，返回影响行数；空列表返回 ``None``。"""
+        return self._executor.executemany(sql, args_list)
 
-        connection = None
-        try:
-            connection = self.adapter.get_connection()
-            cursor = connection.cursor()
-            try:
-                result = cursor.executemany(sql, args_list)
-                connection.commit()
-                return result
-            finally:
-                cursor.close()
-        except Exception as e:
-            if connection:
-                connection.rollback()
-            self.logger.error(f"执行批量SQL失败: {sql} | 错误: {e}")
-            raise RuntimeError(e) from None
-        finally:
-            if connection:
-                self.adapter.close_connection(connection)
-
-    def __query(self, sql: str, args: Optional[Union[tuple, dict, list]] = None,
+    def _query_sql(self, sql: str, args: Optional[Union[tuple, dict, list]] = None,
                 bool_dict: bool = False) -> Union[List[Dict[str, Any]], Dict[str, Any]]:
         """
         执行查询并返回结果集
@@ -742,25 +764,9 @@ class SQLiteop(SQLutilop):
         Returns:
             查询结果列表，每项为一个字典
         """
-        connection = None
-        try:
-            connection = self.adapter.get_connection()
-            results, _ = self.adapter.execute_query(connection, sql, args)
-            
-            if bool_dict:
-                if not results:
-                    return {}
-                return {key: [item[key] for item in results] for key in results[0]}
+        return self._executor.query_sql(sql, args, bool_dict=bool_dict)
 
-            return results
-        except Exception as e:
-            self.logger.error(f"执行查询失败: {sql} | 错误: {e}")
-            raise RuntimeError(e) from None
-        finally:
-            if connection:
-                self.adapter.close_connection(connection)
-
-    def __query_one(self, sql: str, args: Optional[Union[tuple, dict, list]] = None) -> Optional[Dict[str, Any]]:
+    def _query_one(self, sql: str, args: Optional[Union[tuple, dict, list]] = None) -> Optional[Dict[str, Any]]:
         """
         查询单条记录
 
@@ -771,12 +777,12 @@ class SQLiteop(SQLutilop):
         Returns:
             单条记录字典，未找到时返回None
         """
-        results = self.__query(sql, args)
-        return results[0] if results else None
+        return self._executor.query_one(sql, args)
 
-    # 获取所有的表名
+    # ------------------ 元数据与库表 ------------------
     def get_tables(self) -> list[str]:
-        return self.__query("SELECT name FROM sqlite_master WHERE type='table'", bool_dict=True)["name"]
+        """返回库中所有表名；空库返回 ``[]``。"""
+        return self._meta.get_tables()
 
     def select_table(self, table_name: str):
         """
@@ -785,8 +791,15 @@ class SQLiteop(SQLutilop):
         Args:
             table_name: 表名
         """
-        self.__selected_table = table_name
-        self.logger.debug(f"已记录选择表: {table_name}")
+        self._meta.select_table(table_name)
+
+    def get_curdb(self) -> str:
+        """返回当前数据库文件路径（与 Mysqlop.get_curdb 对齐）。"""
+        return self._meta.get_curdb()
+
+    def get_curtable(self) -> str:
+        """返回当前表名；未选择时抛 ``RuntimeError``。"""
+        return self._meta.get_curtable()
 
     def table_exists(self, table_name: str) -> bool:
         """
@@ -798,11 +811,7 @@ class SQLiteop(SQLutilop):
         Returns:
             表是否存在
         """
-        result = self.__query_one(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
-            (table_name,)
-        )
-        return result is not None
+        return self._meta.table_exists(table_name)
 
     def get_columns(self, table_name: str) -> List[str]:
         """
@@ -814,11 +823,7 @@ class SQLiteop(SQLutilop):
         Returns:
             列名列表
         """
-        if not table_name:
-            raise ValueError("未指定表名")
-
-        result = self.__query(f"PRAGMA table_info({self._escape_identifier(table_name)})")
-        return [row["name"] for row in result]
+        return self._meta.get_columns(table_name)
 
     def column_exists(self, table_name: str, column_name: str) -> bool:
         """
@@ -831,8 +836,7 @@ class SQLiteop(SQLutilop):
         Returns:
             列是否存在
         """
-        columns = self.get_columns(table_name)
-        return column_name in columns
+        return self._meta.column_exists(table_name, column_name)
 
     def create_table(self, table_name: str, columns: Dict[str, str], primary_key: List[str] = None,
                      if_not_exists: bool = True, **kwargs):
@@ -844,34 +848,10 @@ class SQLiteop(SQLutilop):
             columns: 列定义 {列名: 类型}
             primary_key: 主键列表
             if_not_exists: 是否添加IF NOT EXISTS子句
-            **kwargs: 其他参数
+            **kwargs: 其他参数（外键、索引、WITHOUT ROWID 等）
         """
-        if not re.match(r'^[a-zA-Z0-9_]+$', table_name):
-            self.logger.error("表名无效，只能包含字母、数字和下划线")
-            raise ValueError("表名只能包含字母、数字和下划线")
-
-        # 构建表定义
-        sql, index_sqls = self.query_builder.build_create_table(
-            tablename=table_name,
-            schema=columns,
-            primary_key=primary_key,
-            if_not_exists=if_not_exists,
-            **kwargs
-        )
-
-        # 创建表
-        try:
-            self.execute(sql)
-
-            # 创建索引
-            for index_sql in index_sqls:
-                self.execute(index_sql)
-
-            self.logger.info(f"表 {table_name} 创建成功", stacklevel=4)
-            self.select_table(table_name)
-        except Exception as e:
-            self.logger.error(f"创建表 {table_name} 失败: {e}")
-            raise RuntimeError(e) from None
+        return self._meta.create_table(table_name, columns, primary_key,
+                                       if_not_exists, **kwargs)
 
     def drop_table(self, table_name: str = '', if_exists: bool = True):
         """
@@ -881,17 +861,9 @@ class SQLiteop(SQLutilop):
             table_name: 表名
             if_exists: 是否添加IF EXISTS子句
         """
-        table_name = table_name or self.__selected_table
-        if not table_name:
-            raise ValueError("未指定表名")
+        return self._meta.drop_table(table_name, if_exists)
 
-        sql = self.query_builder.build_drop_table(table_name, if_exists)
-        self.execute(sql)
-        self.logger.info(f"表 {table_name} 删除成功")
-
-        if table_name == self.__selected_table:
-            self.__selected_table = None
-
+    # ------------------ 数据操作 ------------------
     def insert(self, table_name: str = '', record: Union[Dict[str, Any], List[Dict[str, Any]]] = None,
                return_id: bool = False, **kwargs):
         """
@@ -900,73 +872,13 @@ class SQLiteop(SQLutilop):
         Args:
             table_name: 表名
             record: 记录或记录列表
-            return_id: 是否返回插入ID
-            **kwargs: 其他参数
+            return_id: 是否返回插入ID（单条插入有效）
+            **kwargs: 其他参数（``ignore`` / ``ignore_duplicates`` 等）
 
         Returns:
             如果return_id为True，返回插入ID
         """
-        table_name = table_name or self.__selected_table
-        if not table_name:
-            raise ValueError("未指定表名")
-
-        if not record:
-            self.logger.error("插入数据失败: record 参数不能为空")
-            raise ValueError("record 参数不能为空")
-
-        # 执行插入
-        if isinstance(record, list):  # 批量插入
-            rows = []
-            for item in record:
-                values = [item.get(field) for field in record[0].keys()]
-                rows.append(tuple(values))
-
-            # 构建SQL
-            sql, _ = self.query_builder.build_insert(
-                tablename=table_name,
-                data=record[0],
-                **kwargs
-            )
-
-            self.executemany(sql, rows)
-            self.logger.info(f"成功批量插入 {len(rows)} 条记录到表 {table_name}")
-
-            if return_id:
-                # SQLite不支持批量插入返回ID
-                self.logger.warning("SQLite不支持批量插入时返回ID")
-                return None
-        else:  # 单条插入
-            # 构建SQL
-            sql, params = self.query_builder.build_insert(
-                tablename=table_name,
-                data=record,
-                **kwargs
-            )
-
-            connection = None
-            try:
-                connection = self.adapter.get_connection()
-                cursor = connection.cursor()
-                try:
-                    cursor.execute(sql, params)
-                    connection.commit()
-                    self.logger.info(f"成功插入数据到表 {table_name}")
-
-                    if return_id:
-                        last_id = cursor.lastrowid
-                        return last_id
-                finally:
-                    cursor.close()
-            except Exception as e:
-                if connection:
-                    connection.rollback()
-                self.logger.error(f"插入数据失败: {e}")
-                raise RuntimeError(e) from None
-            finally:
-                if connection:
-                    self.adapter.close_connection(connection)
-
-        return None
+        return self._data.insert(table_name, record, return_id=return_id, **kwargs)
 
     def select(self, table_name: str = "", conditions: Dict = None,
                order: Dict[str, bool] = None, fields: List[str] = None,
@@ -982,28 +894,13 @@ class SQLiteop(SQLutilop):
             limit: 限制记录数
             offset: 跳过记录数
             bool_dict: 返回格式为 True 字典Dict[str, Any] False 列表List[Dict[str, Any]]
-            **kwargs: 其他参数
+            **kwargs: 其他参数（如 ``group_by`` / ``having``）
 
         Returns:
             查询结果列表
         """
-        table_name = table_name or self.__selected_table
-        if not table_name:
-            raise ValueError("未指定表名")
-
-        # 构建SQL
-        sql, params = self.query_builder.build_select(
-            tablename=table_name,
-            fields=fields,
-            conditions=conditions,
-            order=order,
-            limit=limit,
-            offset=offset,
-            **kwargs
-        )
-
-        # 执行查询
-        return self.__query(sql, params, bool_dict)
+        return self._data.select(table_name, conditions, order, fields,
+                                 limit, offset, bool_dict, **kwargs)
 
     def update(self, table_name: str = '', update_values: Dict[str, Any] = None,
                conditions: Dict = None, **kwargs):
@@ -1019,23 +916,7 @@ class SQLiteop(SQLutilop):
         Returns:
             更新的行数
         """
-        table_name = table_name or self.__selected_table
-        if not table_name:
-            raise ValueError("未指定表名")
-
-        if not update_values:
-            raise ValueError("update_values 不能为空")
-
-        # 构建SQL
-        sql, params = self.query_builder.build_update(
-            tablename=table_name,
-            update_values=update_values,
-            conditions=conditions,
-            **kwargs
-        )
-
-        # 执行更新
-        return self.execute(sql, params)
+        return self._data.update(table_name, update_values, conditions, **kwargs)
 
     def delete(self, table_name: str = '', conditions: Dict = None, **kwargs):
         """
@@ -1049,23 +930,7 @@ class SQLiteop(SQLutilop):
         Returns:
             删除的行数
         """
-        table_name = table_name or self.__selected_table
-        if not table_name:
-            raise ValueError("未指定表名")
-
-        # 检查危险操作
-        if not conditions:
-            self.logger.warning("警告: 正在执行全表删除操作!")
-
-        # 构建SQL
-        sql, params = self.query_builder.build_delete(
-            tablename=table_name,
-            conditions=conditions,
-            **kwargs
-        )
-
-        # 执行删除
-        return self.execute(sql, params)
+        return self._data.delete(table_name, conditions, **kwargs)
 
     def join(self, main_table: str, joins: List[Tuple[str, str, JoinType, Dict[str, str]]],
              conditions: Dict = None, fields: Dict[str, List[str]] = None,
@@ -1088,20 +953,8 @@ class SQLiteop(SQLutilop):
         Returns:
             查询结果
         """
-        # 构建SQL
-        sql, params = self.query_builder.build_join(
-            main_table=main_table,
-            joins=joins,
-            fields=fields,
-            conditions=conditions,
-            order=order,
-            limit=limit,
-            offset=offset,
-            **kwargs
-        )
-
-        # 执行查询
-        return self.__query(sql, params, bool_dict)
+        return self._data.join(main_table, joins, conditions, fields,
+                               order, limit, offset, bool_dict, **kwargs)
 
     def batch_insert(self, table_name: str, records: List[Dict[str, Any]],
                      batch_size: int = 1000, **kwargs):
@@ -1112,25 +965,34 @@ class SQLiteop(SQLutilop):
             table_name: 表名
             records: 记录列表
             batch_size: 每批大小
-            **kwargs: 其他参数
+            **kwargs: 其他参数；``atomic=True`` 时整批放在同一事务中
 
         Returns:
             插入的记录数
         """
-        if not records:
-            return 0
+        return self._data.batch_insert(table_name, records, batch_size, **kwargs)
 
-        table_name = table_name or self.__selected_table
-        if not table_name:
-            raise ValueError("未指定表名")
+    def upsert(self, table_name: str, record: Dict[str, Any],
+               unique_fields: List[str], **kwargs) -> bool:
+        """存在则更新、不存在则插入（SQLite 原生 ``ON CONFLICT``）。
 
-        total = 0
-        for i in range(0, len(records), batch_size):
-            batch = records[i:i + batch_size]
-            self.insert(table_name, batch, **kwargs)
-            total += len(batch)
+        Args:
+            table_name: 表名；省略时使用当前表。
+            record: 记录字典。
+            unique_fields: 冲突判定字段（主键或唯一索引列）。
+            **kwargs: 其他建 SQL 选项。
 
-        return total
+        Returns:
+            恒为 ``True``。
+        """
+        return self._data.upsert(table_name, record, unique_fields, **kwargs)
+
+    def paginate(self, table_name: str = "", conditions: Dict = None,
+                 fields: List[str] = None, order: Dict[str, bool] = None,
+                 page: int = 1, page_size: int = 100) -> Tuple[List[Dict[str, Any]], int]:
+        """分页查询，返回 ``(当前页数据, 总记录数)``。"""
+        return self._data.paginate(table_name, conditions, fields, order,
+                                   page, page_size)
 
     def _escape_identifier(self, identifier: str) -> str:
         """
@@ -1142,18 +1004,14 @@ class SQLiteop(SQLutilop):
         Returns:
             转义后的标识符
         """
-        return self.query_builder.escape_identifier(identifier)
+        return self._meta.escape_identifier(identifier)
 
+    # ------------------ 维护能力 ------------------
     def enable_wal(self) -> None:
         """
         启用 WAL 模式（Write-Ahead Logging）, 提高并发性能.
         """
-        try:
-            self.execute("PRAGMA journal_mode=WAL")
-            self.logger.info("已启用 WAL 模式")
-        except sqlite3.Error as e:
-            self.logger.error(f"启用 WAL 模式失败: {e}")
-            raise RuntimeError(e) from None
+        self._maintenance.enable_wal()
 
     def migrate_db(self, table_name: str, new_columns: Dict[str, str]) -> None:
         """
@@ -1163,14 +1021,7 @@ class SQLiteop(SQLutilop):
             table_name: 表名
             new_columns: 新列名和类型的字典
         """
-        try:
-            for col, dtype in new_columns.items():
-                if not self.column_exists(table_name, col):
-                    self.execute(f"ALTER TABLE {self._escape_identifier(table_name)} ADD COLUMN {col} {dtype}")
-                    self.logger.info(f"已添加列 {col} 到表 {table_name}")
-        except Exception as e:
-            self.logger.error(f"数据库迁移失败: {e}")
-            raise RuntimeError(e) from None
+        self._meta.migrate_db(table_name, new_columns)
 
     def export_to_csv(self, table_name: str, csv_path: str) -> None:
         """
@@ -1180,24 +1031,7 @@ class SQLiteop(SQLutilop):
             table_name: 表名
             csv_path: CSV 文件路径
         """
-        try:
-            rows = self.select(table_name)
-
-            if not rows:
-                self.logger.warning(f"表 {table_name} 没有数据可导出")
-                return
-
-            columns = list(rows[0].keys())
-
-            with open(csv_path, 'w', newline='') as f:
-                writer = csv.writer(f)
-                writer.writerow(columns)  # 写入列名
-                for row in rows:
-                    writer.writerow([row[col] for col in columns])  # 写入数据
-            self.logger.info(f"数据已导出到 {csv_path}")
-        except Exception as e:
-            self.logger.error(f"导出数据失败: {e}")
-            raise RuntimeError(e) from None
+        self._maintenance.export_to_csv(table_name, csv_path)
 
     def import_from_csv(self, table_name: str, csv_path: str) -> None:
         """
@@ -1207,29 +1041,7 @@ class SQLiteop(SQLutilop):
             table_name: 表名
             csv_path: CSV 文件路径
         """
-        try:
-            with open(csv_path, 'r') as f:
-                reader = csv.reader(f)
-                columns = next(reader)  # 读取列名
-
-                # 验证列是否存在于表中
-                table_columns = self.get_columns(table_name)
-                for col in columns:
-                    if col not in table_columns:
-                        raise ValueError(f"列 '{col}' 不存在于表 {table_name}")
-
-                records = []
-                for row in reader:
-                    record = {columns[i]: row[i] for i in range(len(columns))}
-                    records.append(record)
-
-            if records:
-                self.batch_insert(table_name, records)
-
-            self.logger.info(f"数据已从 {csv_path} 导入到 {table_name}")
-        except Exception as e:
-            self.logger.error(f"导入数据失败: {e}")
-            raise RuntimeError(e) from None
+        self._maintenance.import_from_csv(table_name, csv_path)
 
     def execute_sql_script(self, script_path: str) -> None:
         """
@@ -1238,26 +1050,7 @@ class SQLiteop(SQLutilop):
         Args:
             script_path: SQL 脚本文件路径
         """
-        try:
-            with open(script_path, 'r') as f:
-                sql_script = f.read()
-
-            connection = None
-            try:
-                connection = self.adapter.get_connection()
-                connection.executescript(sql_script)
-                connection.commit()
-                self.logger.info(f"已执行 SQL 脚本: {script_path}")
-            except Exception as e:
-                if connection:
-                    connection.rollback()
-                raise
-            finally:
-                if connection:
-                    self.adapter.close_connection(connection)
-        except Exception as e:
-            self.logger.error(f"执行 SQL 脚本失败: {e}")
-            raise RuntimeError(e) from None
+        self._maintenance.execute_sql_script(script_path)
 
     def backup_db(self, target_db: str) -> None:
         """
@@ -1266,19 +1059,75 @@ class SQLiteop(SQLutilop):
         Args:
             target_db: 目标数据库文件名
         """
-        connection = None
-        target_conn = None
-        try:
-            connection = self.adapter.get_connection()
-            target_conn = sqlite3.connect(target_db)
-            with target_conn:
-                connection.backup(target_conn)
-            self.logger.info(f"数据库已备份到 {target_db}")
-        except Exception as e:
-            self.logger.error(f"备份数据库失败: {e}")
-            raise RuntimeError(e) from None
-        finally:
-            if target_conn:
-                target_conn.close()
-            if connection:
-                self.adapter.close_connection(connection)
+        self._maintenance.backup_db(target_db)
+
+    # ------------------ SQL 历史记录 ------------------
+    def get_all_sql_history(self) -> List[Dict[str, Any]]:
+        """获取所有SQL历史记录的字典列表；未启用时返回 ``[]``。"""
+        if not self._history_manager.enabled:
+            return []
+        return [record.to_dict() for record in self._history_manager.get_all_records()]
+
+    def get_sql_history_statistics(self) -> Dict[str, Any]:
+        """获取SQL历史记录统计信息；未启用时返回全零结构。"""
+        if not self._history_manager.enabled:
+            return {
+                'total_records': 0,
+                'operation_stats': {},
+                'status_stats': {},
+                'avg_duration': 0,
+                'total_duration': 0,
+                'date_range': None
+            }
+        return self._history_manager.get_statistics()
+
+    def clear_sql_history(self, keep_recent: int = 0):
+        """
+        清空SQL历史记录
+
+        Args:
+            keep_recent: 保留最近N条记录
+        """
+        if self._history_manager.enabled:
+            self._history_manager.clear_records(keep_recent)
+            self.logger.info(f"已清空SQL历史记录，保留最近{keep_recent}条")
+
+    def export_sql_history(self, file_path: str):
+        """
+        导出SQL历史记录到文件
+
+        Args:
+            file_path: 导出文件路径
+        """
+        self._history_manager.save_to_file(file_path)
+        self.logger.info(f"SQL历史记录已导出到: {file_path}")
+
+    def import_sql_history(self, file_path: str):
+        """
+        从文件导入SQL历史记录
+
+        Args:
+            file_path: 导入文件路径
+        """
+        self._history_manager.load_from_file(file_path)
+        self.logger.info(f"已从文件导入SQL历史记录: {file_path}")
+
+    def enable_sql_history_auto_save(self, save_path: str):
+        """
+        启用SQL历史记录自动保存
+
+        Args:
+            save_path: 保存文件路径
+        """
+        self._history_manager.enable_auto_save(save_path)
+        self.logger.info(f"已启用SQL历史记录自动保存: {save_path}")
+
+    def disable_sql_history_auto_save(self):
+        """禁用SQL历史记录自动保存"""
+        if self._history_manager.enabled:
+            self._history_manager.disable_auto_save()
+            self.logger.info("已禁用SQL历史记录自动保存")
+
+    def print_sql_history(self, count: int = 10):
+        """打印SQL历史记录摘要"""
+        print_history_summary(self._history_manager, count)

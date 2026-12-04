@@ -1,12 +1,50 @@
+"""基于类型注解的环境变量配置加载。
+
+子类声明带注解的类属性即可自动读取环境变量，并按注解转换类型
+（含 ``List/Dict/Union/Optional`` 与嵌套 ``AutoConfig``）。
+"""
+
 import inspect
 import json
 import os
+import re
 import sys
-from typing import Any, Dict, Type, TypeVar, get_type_hints, List, Set, Tuple, Union, get_args, get_origin
+import threading
+from collections.abc import Mapping
+from functools import lru_cache
+from typing import Any, Dict, Iterator, Type, TypeVar, get_type_hints, List, Set, Tuple, Union, get_args, get_origin
 
+# python-dotenv 为常规依赖，顶层直接导入。
 from dotenv import load_dotenv
 
 T = TypeVar('T', bound='AutoConfig')
+
+
+@lru_cache(maxsize=None)
+def _cached_type_hints(cls: type) -> Dict[str, Any]:
+    """按类缓存 get_type_hints 的结果（类的类型注解在运行期不会变化）。"""
+    return get_type_hints(cls)
+
+
+class _ThreadLocalStack:
+    """线程局部的防递归集合（替换原来的类级 set，避免多线程互相干扰）。"""
+
+    def __init__(self):
+        self._local = threading.local()
+
+    def _stack(self) -> Set[Any]:
+        if not hasattr(self._local, "stack"):
+            self._local.stack = set()
+        return self._local.stack
+
+    def __contains__(self, item: Any) -> bool:
+        return item in self._stack()
+
+    def add(self, item: Any) -> None:
+        self._stack().add(item)
+
+    def remove(self, item: Any) -> None:
+        self._stack().discard(item)
 
 
 class ConditionalDefault:
@@ -49,7 +87,7 @@ class ConditionalDefault:
                     if condition(env_value):
                         return default_value() if callable(default_value) else default_value
                 except Exception as e:
-                    raise Exception(f"{e}") from None
+                    raise ValueError(f"条件判断失败: {e}") from e
             else:
                 # 条件是具体值
                 if env_value == condition:
@@ -62,12 +100,16 @@ class ConditionalDefault:
         return f"ConditionalDefault({', '.join(str(c) for c in self.conditions)})"
 
 
-class AutoConfig:
+class AutoConfig(Mapping):
     """基础类，用于从环境变量自动读取配置值。
 
     继承此类的子类可以定义带有类型注解的类属性，这些属性会自动从环境变量中读取值。
     如果为属性提供了默认值且环境变量不存在，则使用默认值。
     根据类型注解，会自动将环境变量的字符串值转换为对应类型，包括自定义类类型。
+
+    实例同时具备只读的字典语义：``**cfg`` 可展开为关键字参数，
+    ``cfg["KEY"]`` 按配置项名取值，``keys()`` / ``items()`` / ``values()`` /
+    ``len()`` / ``in`` / ``get()`` 均可用；键名与属性名一致（区分大小写）。
 
     示例:
 
@@ -91,8 +133,8 @@ class AutoConfig:
 
     """
 
-    # 用于防止循环引用导致的无限递归
-    _conversion_stack = set()
+    # 用于防止循环引用导致的无限递归（线程局部，避免并发误报）
+    _conversion_stack = _ThreadLocalStack()
     # 敏感词
     __SENSITIVE_WORDS = {
         "access", "api_key", "auth", "cert", "credential",
@@ -120,7 +162,7 @@ class AutoConfig:
             ValueError: 如果必需的属性没有值，或者类型转换失败
         """
 
-        # 加载环境变量
+        # 加载环境变量：指定 .env 路径则加载该路径，否则加载主脚本目录下的 .env。
         if envpath:
             load_dotenv(envpath)
         else:
@@ -132,7 +174,7 @@ class AutoConfig:
         instance = super().__new__(cls)
 
         # 获取类的所有类型注解
-        type_hints = get_type_hints(cls)
+        type_hints = _cached_type_hints(cls)
 
         # 保存所有将要设置的属性及其值
         attrs_to_set = {}
@@ -194,7 +236,8 @@ class AutoConfig:
                         raw_value = default_value.get_value(env_value if env_value is not None else None)
                         value = cls._convert_value(raw_value, field_type, env_value)
                     except Exception as e:
-                        raise ValueError(f"'{name}'值 无法转换为类型 {field_type.__name__}: {e}")
+                        raise ValueError(
+                            f"'{name}'值 无法转换为类型 {getattr(field_type, '__name__', field_type)}: {e}")
                 else:
                     # 否则直接使用默认值
                     value = default_value
@@ -209,6 +252,34 @@ class AutoConfig:
             setattr(instance, name, value)
 
         return instance
+
+    # ------------------ 只读字典语义（Mapping） ------------------
+
+    def _config_items(self) -> Dict[str, Any]:
+        """返回实例上已转换的配置项（不含下划线开头的内部字段）。"""
+        return {key: value for key, value in self.__dict__.items() if not key.startswith('_')}
+
+    def __getitem__(self, key: str) -> Any:
+        """按配置项名取值；缺失键抛 ``KeyError``，消息中带键名。"""
+        if not isinstance(key, str) or key.startswith('_'):
+            raise KeyError(f"配置项 '{key}' 不存在")
+        try:
+            return self.__dict__[key]
+        except KeyError:
+            raise KeyError(f"配置项 '{key}' 不存在") from None
+
+    def __getattr__(self, name: str) -> Any:
+        """属性不存在时抛 ``AttributeError``，消息中带属性名。"""
+        # 下划线开头的是内部/协议属性，保持标准 AttributeError 语义。
+        if name.startswith('_'):
+            raise AttributeError(name)
+        raise AttributeError(f"配置项 '{name}' 不存在")
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._config_items())
+
+    def __len__(self) -> int:
+        return len(self._config_items())
 
     @classmethod
     def _convert_value(cls, value: Any, target_type: Type, env_value: Any = None) -> Any:
@@ -245,12 +316,14 @@ class AutoConfig:
                 # 递归调用 _convert_value 处理获取的值
                 return cls._convert_value(raw_value, target_type, env_value)
 
-            # 如果值已经是目标类型，直接返回
-            if isinstance(value, target_type):
+            # 获取原始类型（处理 typing 模块的类型）
+            origin_type = get_origin(target_type)
+
+            # 仅对具体类使用 isinstance；List[int]/Union 等泛型不能直接 isinstance
+            if origin_type is None and isinstance(target_type, type) and isinstance(value, target_type):
                 return value
 
-            # 获取原始类型（处理 typing 模块的类型）
-            origin_type = get_origin(target_type) or target_type
+            origin_type = origin_type or target_type
 
             # 如果是 Union 类型（包括 Optional），递归尝试每个子类型
             if origin_type is Union:
@@ -506,15 +579,25 @@ class AutoConfig:
             # 无论成功与否，都需要从栈中移除当前转换
             cls._conversion_stack.remove(conversion_key)
 
+    @classmethod
+    def _is_sensitive_key(cls, key: str) -> bool:
+        """按「词」判断字段名是否敏感。
+
+        例如 ``api_key`` / ``password_hash`` 命中，而 ``authority`` / ``monkey`` 不会被误判。
+        """
+        lowered = key.lower()
+        if lowered in cls.__SENSITIVE_WORDS:
+            return True
+        tokens = [token for token in re.split(r"[^a-z0-9]+", lowered) if token]
+        return any(token in cls.__SENSITIVE_WORDS for token in tokens)
+
     def __repr__(self) -> str:
         """返回模型的字符串表示形式"""
         attrs = []
         for key, value in self.__dict__.items():
             if not key.startswith('_'):
                 # 对敏感信息（如API密钥）进行掩码处理
-                key_lower = key.lower()
-
-                if any(kw in key_lower for kw in self.__SENSITIVE_WORDS):
+                if self._is_sensitive_key(key):
                     if isinstance(value, str) and len(value) > 10:
                         masked_value = value[:4] + '*' * 4 + value[-2:]
                     else:

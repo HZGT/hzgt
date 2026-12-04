@@ -1,6 +1,12 @@
+"""本机网络接口信息：读取、过滤、排序与 URL 生成。
+
+``getip`` 按接口名称合并 IPv4/IPv6/MAC，缓存原始结果并对外返回副本；
+``get_server_urls`` 把绑定地址展开为可访问 URL。
+"""
+
+import copy
 import os
 import socket
-from enum import Enum
 from functools import lru_cache
 from ipaddress import ip_address
 from typing import Optional, List, Dict, Any, Union
@@ -8,11 +14,24 @@ from typing import Optional, List, Dict, Any, Union
 import psutil
 
 
-# ---------- 枚举定义 ----------
-class AddressFamily(Enum):
-    IPV4 = 'ipv4'
-    IPV6 = 'ipv6'
-    MAC = 'mac'
+# ---------- 地址族 ----------
+_VALID_FAMILIES = ("ipv4", "ipv6", "mac")
+
+
+def _normalize_family(family: Optional[str]) -> Optional[str]:
+    """把 family 归一化为小写字符串；None 表示不过滤。"""
+    if family is None:
+        return None
+    if not isinstance(family, str):
+        raise ValueError(
+            f"family 参数必须为 'ipv4'、'ipv6'、'mac' 或 None，而不是 {family!r}"
+        )
+    normalized = family.strip().lower()
+    if normalized not in _VALID_FAMILIES:
+        raise ValueError(
+            f"family 参数必须为 'ipv4'、'ipv6'、'mac' 或 None，而不是 {family!r}"
+        )
+    return normalized
 
 
 # ---------- 私有辅助函数 ----------
@@ -41,14 +60,14 @@ def _get_addr_properties(address: str, family: int):
 def _get_wlan_names(wlan_names: Optional[List[str]]) -> List[str]:
     """获取无线接口名称前缀列表（用于排序放最后）"""
     if wlan_names is not None:
-        return [name.strip().lower() for name in wlan_names]
+        return [name.strip().lower() for name in wlan_names if name and name.strip()]
     env_names = os.environ.get('GETIP_WLAN_NAMES', 'wlan')
-    return [name.strip().lower() for name in env_names.split(',')]
+    return [name.strip().lower() for name in env_names.split(',') if name.strip()]
 
 
 def _validate_params(
         index: Optional[int],
-        family: Optional[AddressFamily],
+        family: Optional[str],
         include_mac: bool
 ) -> tuple:
     """
@@ -59,19 +78,18 @@ def _validate_params(
     if index is not None and not isinstance(index, int):
         raise TypeError("参数 'index' 必须为 整数 或 None")
 
+    family = _normalize_family(family)
     family_mapping = {
-        AddressFamily.IPV4: socket.AF_INET,
-        AddressFamily.IPV6: socket.AF_INET6,
-        AddressFamily.MAC: psutil.AF_LINK
+        "ipv4": socket.AF_INET,
+        "ipv6": socket.AF_INET6,
+        "mac": psutil.AF_LINK
     }
     socket_family = None
     force_include_mac = include_mac
 
     if family is not None:
-        if family not in family_mapping:
-            raise ValueError(f"family参数必须为 {AddressFamily.IPV4}, {AddressFamily.IPV6}, {AddressFamily.MAC} 之一，而不是 '{family}'")
         socket_family = family_mapping[family]
-        if family == AddressFamily.MAC:
+        if family == "mac":
             force_include_mac = True  # 强制包含MAC
 
     return socket_family, force_include_mac
@@ -167,31 +185,31 @@ def _filter_and_sort_interfaces(
         if len(simplified) > 1:  # 至少包含一个地址
             all_interfaces.append(simplified)
 
-    # 排序：无线接口放最后
+    # 排序：无线接口放最后，同类按名称（不区分大小写，避免排序键退化为空串）
     def _sort_key(iface):
         name_lower = iface['name'].lower()
         is_wlan = any(name_lower.startswith(prefix) for prefix in wlan_names)
-        return (1, '') if is_wlan else (0, iface['name'])
+        return (1 if is_wlan else 0, name_lower)
 
     all_interfaces.sort(key=_sort_key)
     return all_interfaces
 
 
-def _extract_ips_from_interface(iface_dict: Dict, family: Optional[AddressFamily]) -> List[str]:
+def _extract_ips_from_interface(iface_dict: Dict, family: Optional[str]) -> List[str]:
     """从单个接口字典中提取指定family的IP地址列表"""
     ips = []
-    if family in (None, AddressFamily.IPV4) and 'ipv4' in iface_dict:
+    if family in (None, "ipv4") and 'ipv4' in iface_dict:
         ips.extend(addr['address'] for addr in iface_dict['ipv4'])
-    if family in (None, AddressFamily.IPV6) and 'ipv6' in iface_dict:
+    if family in (None, "ipv6") and 'ipv6' in iface_dict:
         ips.extend(addr['address'] for addr in iface_dict['ipv6'])
-    if family == AddressFamily.MAC and 'mac' in iface_dict:
+    if family == "mac" and 'mac' in iface_dict:
         ips.extend(addr['address'] for addr in iface_dict['mac'])
     return ips
 
 
 def _collect_all_ips(
         all_interfaces: List[Dict],
-        family: Optional[AddressFamily],
+        family: Optional[str],
         include_mac: bool,
         include_wildcard: bool
 ) -> List[str]:
@@ -199,16 +217,16 @@ def _collect_all_ips(
     all_ips = []
 
     if include_wildcard:
-        if family in (None, AddressFamily.IPV4):
+        if family in (None, "ipv4"):
             all_ips.append('0.0.0.0')
-        if family in (None, AddressFamily.IPV6):
+        if family in (None, "ipv6"):
             all_ips.append('::')
 
-    if family == AddressFamily.IPV4:
+    if family == "ipv4":
         keys = ['ipv4']
-    elif family == AddressFamily.IPV6:
+    elif family == "ipv6":
         keys = ['ipv6']
-    elif family == AddressFamily.MAC:
+    elif family == "mac":
         keys = ['mac']
     else:
         keys = ['ipv4', 'ipv6']
@@ -224,10 +242,10 @@ def _collect_all_ips(
 
 # ---------- 主函数 ----------
 @lru_cache
-def getip(
+def _getip_cached(
         index: Optional[int] = None,
         details: bool = False,
-        family: Optional[AddressFamily] = None,
+        family: Optional[str] = None,
         ignore_loopback: bool = False,
         ignore_link_local: bool = False,
         include_mac: bool = False,
@@ -241,7 +259,7 @@ def getip(
 
     :param index: 如果指定，则返回地址列表中指定索引的单个结果
     :param details: 为True时返回包含详细信息的字典列表；为False时仅返回IP地址字符串
-    :param family: 过滤地址族，可选 AddressFamily.IPV4, AddressFamily.IPV6, AddressFamily.MAC
+    :param family: 过滤地址族，可选 'ipv4' / 'ipv6' / 'mac'（大小写不敏感），None 表示全部
     :param ignore_loopback: 为True时过滤掉环回地址（127.0.0.1, ::1）
     :param ignore_link_local: 为True时过滤掉链路本地地址（169.254.x.x, fe80::/10）
     :param include_mac: 为True时包含mac地址信息
@@ -254,6 +272,7 @@ def getip(
     :raises IndexError: 当index超出地址列表范围时
     """
     # 1. 参数验证
+    family = _normalize_family(family)
     socket_family, force_include_mac = _validate_params(index, family, include_mac)
     wlan_prefixes = _get_wlan_names(wlan_names)
 
@@ -282,13 +301,49 @@ def getip(
         if not details:
             ips = _extract_ips_from_interface(result, family)
             return ips[0] if len(ips) == 1 else ips
-        return result
+        # 返回副本，避免调用方修改污染 lru_cache
+        return copy.deepcopy(result)
 
     if details:
-        return all_interfaces
+        return copy.deepcopy(all_interfaces)
 
     # 返回IP地址列表
     return _collect_all_ips(all_interfaces, family, force_include_mac, include_wildcard)
+
+
+def getip(
+        index: Optional[int] = None,
+        details: bool = False,
+        family: Optional[str] = None,
+        ignore_loopback: bool = False,
+        ignore_link_local: bool = False,
+        include_mac: bool = False,
+        include_wildcard: bool = True,
+        wlan_names: Optional[List[str]] = None
+) -> Union[List[Dict[str, Any]], Dict[str, Any], List[str], str]:
+    """
+    获取本机网络接口的IP地址信息（缓存结果，但每次返回独立副本）。
+
+    参数/返回值/异常与 :func:`_getip_cached` 完全一致；缓存的是原始数据，
+    对外始终返回 ``deepcopy``，调用方修改返回值不会污染缓存。
+    """
+    # 先归一化再进缓存，避免 "ipv4" 与 "IPv4" 生成不同缓存条目
+    family = _normalize_family(family)
+    return copy.deepcopy(_getip_cached(
+        index=index,
+        details=details,
+        family=family,
+        ignore_loopback=ignore_loopback,
+        ignore_link_local=ignore_link_local,
+        include_mac=include_mac,
+        include_wildcard=include_wildcard,
+        wlan_names=wlan_names,
+    ))
+
+
+def clear_ip_cache() -> None:
+    """清空 getip 的缓存（网络接口变化后可手动调用）。"""
+    _getip_cached.cache_clear()
 
 
 def get_server_urls(
@@ -323,12 +378,12 @@ def get_server_urls(
         return []
 
     normalized = str(ip)
-    host_type = AddressFamily.IPV4 if ip.version == 4 else AddressFamily.IPV6
+    host_type = "ipv4" if ip.version == 4 else "ipv6"
     is_wildcard = normalized in ("0.0.0.0", "::")
 
     if is_wildcard:
         # 处理 IPv6 通配且要求包含 IPv4 的情况
-        if host_type == AddressFamily.IPV6 and include_ipv4:
+        if host_type == "ipv6" and include_ipv4:
             # 获取所有 IP（包含 IPv4 和 IPv6）
             all_ips = getip(
                 details=False,
@@ -353,13 +408,13 @@ def get_server_urls(
                 ignore_link_local=True,
                 include_wildcard=False
             )
-            if host_type == AddressFamily.IPV6:
+            if host_type == "ipv6":
                 return [f"{protocol}://[{addr}]:{port}" for addr in all_ips]
             else:
                 return [f"{protocol}://{addr}:{port}" for addr in all_ips]
 
     # 非通配地址：直接返回该地址的 URL
-    if host_type == AddressFamily.IPV6:
+    if host_type == "ipv6":
         return [f"{protocol}://[{normalized}]:{port}"]
     else:
         return [f"{protocol}://{normalized}:{port}"]

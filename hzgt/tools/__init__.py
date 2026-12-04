@@ -1,3 +1,5 @@
+"""tools 功能模块：MQTT、FTP、文件服务、邮件、INI、注册器、数据库。"""
+
 # MQTT
 from .MQTT import Mqttop
 
@@ -21,7 +23,7 @@ from .SMTP import Smtpop
 
 __all__ = TOOLS_ALL = ['Mqttop',
 
-                       "Mysqlop", "SQLiteop",
+                       "Mysqlop", "SQLiteop", "Pgop",
                        "SQLHistoryRecord", "SQLHistory",
                        "JoinType", "SQLExecutionStatus",
 

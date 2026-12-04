@@ -1,145 +1,88 @@
 # -*- coding: utf-8 -*-
+"""MySQL 操作类与 SQL 构建器。
+
+``Mysqlop`` 组合连接池、查询构建器、适配器与历史记录，提供字典式
+增删改查、事务、分页/分片、库表管理与诊断能力。
+
+``pymysql`` 采用按需加载：导入本模块或 ``from hzgt.tools import Mysqlop``
+不会拉起驱动，首次连接 / 建池时才导入；未安装驱动时其他模块不受影响。
+"""
+
+from __future__ import annotations
+
+import queue
 import re
+import threading
 import time
 from contextlib import contextmanager
 from datetime import datetime
 from logging import Logger
 from typing import Dict, Optional, Any, List, Tuple, Union, Generator, Callable
 
-import pymysql
-from pymysql.connections import Connection
-from pymysql.cursors import DictCursor, SSCursor
-
 from ...core.log import set_log
+from ...exceptions import SQLExecutionError
+from .._dictutil import load_spec, ok, error, count_rows, select_section
 from .sqlcore import SQLExecutionStatus, JoinType
 from .sqlcore import SQLutilop, ConnectionPool, QueryBuilder, DBAdapter
-from .sqlhistory import SQLHistoryRecord, SQLHistory
+from .sqlcore.conditions import build_operator_clause, build_where_clause
+from .sqlcore.spec import apply_spec
+from .sqlcore.constants import (
+    AGGREGATE_FUNCTIONS,
+    SQL_FUNCTIONS,
+    VALID_MYSQL_DATA_TYPES,
+    PRIVILEGE_TRANSLATION,
+    AVAILABLE_OPERATORS,
+    AVAILABLE_OPERATORS_UPPER,
+)
+from .sqlcore.sqlhistory import SQLHistoryRecord, print_history_summary
+from .sqlcore.mysql_runtime import (
+    MySQLState,
+    MySQLHistoryManager,
+    MySQLConnectionManager,
+    MySQLExecutor,
+    MySQLMeta,
+    MySQLDataAccess,
+    _parse_grants,
+)
+
+__all__ = [
+    "Mysqlop", "MySQLAdapter", "MySQLQueryBuilder", "MySQLConnectionPool",
+]
 
 
-# 聚合函数列表
-AGGREGATE_FUNCTIONS = {
-    'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'GROUP_CONCAT', 'STD', 'STDDEV',
-    'VARIANCE', 'VAR_POP', 'VAR_SAMP', 'STDDEV_POP', 'STDDEV_SAMP'
-}
+def __getattr__(name):
+    """按需加载 ``pymysql`` 相关符号，避免导入模块时拉起驱动。
 
-# 常用SQL函数列表
-SQL_FUNCTIONS = {
-    # 字符串函数
-    'CONCAT', 'SUBSTRING', 'LEFT', 'RIGHT', 'LENGTH', 'CHAR_LENGTH',
-    'UPPER', 'LOWER', 'TRIM', 'LTRIM', 'RTRIM', 'REPLACE', 'REVERSE',
-    # 数学函数
-    'ABS', 'CEIL', 'CEILING', 'FLOOR', 'ROUND', 'TRUNCATE', 'MOD', 'POW', 'POWER',
-    'SQRT', 'EXP', 'LOG', 'LOG10', 'SIN', 'COS', 'TAN', 'RAND',
-    # 日期函数
-    'NOW', 'CURDATE', 'CURTIME', 'DATE', 'TIME', 'YEAR', 'MONTH', 'DAY',
-    'HOUR', 'MINUTE', 'SECOND', 'DATE_ADD', 'DATE_SUB', 'DATEDIFF', 'DATE_FORMAT',
-    # 条件函数
-    'IF', 'IFNULL', 'NULLIF', 'COALESCE', 'CASE',
-    # 类型转换函数
-    'CAST', 'CONVERT', 'BINARY'
-}
+    ``pymysql`` / ``Connection`` / ``DictCursor`` 在原实现中位于模块顶部，
+    现已改为首次访问时导入并缓存；对外仍可通过 ``MYSQL.pymysql`` 访问。
+    """
+    if name == "pymysql":
+        import pymysql
+        globals()[name] = pymysql
+        return pymysql
+    if name == "Connection":
+        from pymysql.connections import Connection
+        globals()[name] = Connection
+        return Connection
+    if name in ("DictCursor", "SSCursor"):
+        import pymysql.cursors
+        value = getattr(pymysql.cursors, name)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
-# 有效的MySQL数据类型
-VALID_MYSQL_DATA_TYPES = ['TINYINT', 'SMALLINT', 'INT', 'INTEGER', 'BIGINT', 'FLOAT', 'DOUBLE', 'DECIMAL', 'DATE',
-                          'TIME', 'DATETIME', 'TIMESTAMP', 'CHAR', 'VARCHAR', 'TEXT', 'BLOB', 'LONGBLOB', 'ENUM',
-                          'SET', 'JSON']
 
-# 权限英文到中文的映射字典
-PRIVILEGE_TRANSLATION = {
-    # 基本权限
-    'SELECT': '查询数据',
-    'INSERT': '插入数据',
-    'UPDATE': '更新数据',
-    'DELETE': '删除数据',
-    'CREATE': '创建数据库/表',
-    'DROP': '删除数据库/表',
-    'RELOAD': '重新加载',
-    'SHUTDOWN': '关闭服务器',
-    'PROCESS': '查看进程',
-    'FILE': '文件操作',
-    'REFERENCES': '外键约束',
-    'INDEX': '创建索引',
-    'ALTER': '修改数据库/表',
-    'SHOW DATABASES': '显示数据库',
-    'SUPER': '超级权限',
-    'CREATE TEMPORARY TABLES': '创建临时表',
-    'LOCK TABLES': '锁定表',
-    'EXECUTE': '执行存储过程',
-    'REPLICATION SLAVE': '复制从属',
-    'REPLICATION CLIENT': '复制客户端',
-    'CREATE VIEW': '创建视图',
-    'SHOW VIEW': '显示视图',
-    'CREATE ROUTINE': '创建例程',
-    'ALTER ROUTINE': '修改例程',
-    'CREATE USER': '创建用户',
-    'EVENT': '事件管理',
-    'TRIGGER': '触发器',
-    'CREATE TABLESPACE': '创建表空间',
-    'CREATE ROLE': '创建角色',
-    'DROP ROLE': '删除角色',
-    # 高级权限
-    'ALLOW_NONEXISTENT_DEFINER': '允许不存在的定义者',
-    'APPLICATION_PASSWORD_ADMIN': '应用密码管理',
-    'AUDIT_ABORT_EXEMPT': '审计中止豁免',
-    'AUDIT_ADMIN': '审计管理',
-    'AUTHENTICATION_POLICY_ADMIN': '认证策略管理',
-    'BACKUP_ADMIN': '备份管理',
-    'BINLOG_ADMIN': '二进制日志管理',
-    'BINLOG_ENCRYPTION_ADMIN': '二进制日志加密管理',
-    'CLONE_ADMIN': '克隆管理',
-    'CONNECTION_ADMIN': '连接管理',
-    'ENCRYPTION_KEY_ADMIN': '加密密钥管理',
-    'FIREWALL_EXEMPT': '防火墙豁免',
-    'FLUSH_OPTIMIZER_COSTS': '刷新优化器成本',
-    'FLUSH_STATUS': '刷新状态',
-    'FLUSH_TABLES': '刷新表',
-    'FLUSH_USER_RESOURCES': '刷新用户资源',
-    'GROUP_REPLICATION_ADMIN': '组复制管理',
-    'GROUP_REPLICATION_STREAM': '组复制流',
-    'INNODB_REDO_LOG_ARCHIVE': 'InnoDB重做日志归档',
-    'INNODB_REDO_LOG_ENABLE': '启用InnoDB重做日志',
-    'PASSWORDLESS_USER_ADMIN': '无密码用户管理',
-    'PERSIST_RO_VARIABLES_ADMIN': '持久化只读变量管理',
-    'REPLICATION_APPLIER': '复制应用者',
-    'REPLICATION_SLAVE_ADMIN': '复制从属管理员',
-    'RESOURCE_GROUP_ADMIN': '资源组管理',
-    'RESOURCE_GROUP_USER': '资源组用户',
-    'ROLE_ADMIN': '角色管理',
-    'SENSITIVE_VARIABLES_OBSERVER': '敏感变量观察者',
-    'SERVICE_CONNECTION_ADMIN': '服务连接管理',
-    'SESSION_VARIABLES_ADMIN': '会话变量管理',
-    'SET_ANY_DEFINER': '设置任何定义者',
-    'SHOW_ROUTINE': '显示例程',
-    'SYSTEM_USER': '系统用户',
-    'SYSTEM_VARIABLES_ADMIN': '系统变量管理',
-    'TABLE_ENCRYPTION_ADMIN': '表加密管理',
-    'TELEMETRY_LOG_ADMIN': '遥测日志管理',
-    'TRANSACTION_GTID_TAG': '交易GTID标记',
-    'XA_RECOVER_ADMIN': 'XA恢复管理',
+def _ensure_driver():
+    """真正使用 MySQL 时再把 pymysql 符号放入模块全局。
 
-    # 其它权限
-    'USAGE': '访客权限',
-    'ALL PRIVILEGES': '所有权限',
-}
-
-# 可用的操作符映射
-AVAILABLE_OPERATORS = {
-    '>': '>', '<': '<', '>=': '>=', '<=': '<=',
-    '=': '=', '!=': '!=', '<>': '<>',
-    'LIKE': 'LIKE', 'NOT LIKE': 'NOT LIKE',
-    'IN': 'IN', 'NOT IN': 'NOT IN',
-    'BETWEEN': 'BETWEEN', 'NOT BETWEEN': 'NOT BETWEEN',
-    'IS': 'IS', 'IS NOT': 'IS NOT',
-    # MongoDB风格操作符
-    '$gt': '>', '$lt': '<', '$gte': '>=', '$lte': '<=',
-    '$eq': '=', '$ne': '!=',
-    '$like': 'LIKE', '$nlike': 'NOT LIKE',
-    '$in': 'IN', '$nin': 'NOT IN',
-    '$between': 'BETWEEN', '$nbetween': 'NOT BETWEEN',
-    '$is': 'IS', '$isNot': 'IS NOT',
-    # 额外操作符
-    '$regex': 'REGEXP', '$not': 'NOT', '$or': 'OR', '$and': 'AND'
-}
+    PEP 562 的模块 ``__getattr__`` 只对 ``MYSQL.xxx`` 属性访问生效，
+    函数体里的裸名字不会触发它；这里显式加载并缓存，保证构造/建池可用。
+    """
+    global pymysql, Connection, DictCursor, SSCursor
+    pymysql = __getattr__("pymysql")
+    Connection = __getattr__("Connection")
+    DictCursor = __getattr__("DictCursor")
+    SSCursor = __getattr__("SSCursor")
 
 
 class MySQLAdapter(DBAdapter):
@@ -159,6 +102,7 @@ class MySQLAdapter(DBAdapter):
             charset: 字符集
             logger: 日志记录器
         """
+        _ensure_driver()
         self.config = {
             "host": str(host),
             "port": int(port),
@@ -166,7 +110,7 @@ class MySQLAdapter(DBAdapter):
             "password": str(passwd),
             "database": database,
             "charset": charset,
-            "autocommit": True,
+            "autocommit": False,
             "cursorclass": DictCursor  # 使用字典游标
         }
         self.logger = logger
@@ -181,7 +125,7 @@ class MySQLAdapter(DBAdapter):
         except pymysql.Error as e:
             if self.logger:
                 self.logger.error(f"MySQL连接失败: {e}")
-            raise RuntimeError(f"MySQL数据库连接失败: {e}") from None
+            raise SQLExecutionError(f"MySQL数据库连接失败: {e}") from e
 
     def close_connection(self, connection: Connection):
         """关闭数据库连接"""
@@ -212,7 +156,7 @@ class MySQLAdapter(DBAdapter):
         except pymysql.Error as e:
             if self.logger:
                 self.logger.error(f"执行SQL失败: {sql} | 参数: {params} | 错误: {e}")
-            raise RuntimeError(f"执行SQL失败: {sql} | 错误: {e}")
+            raise SQLExecutionError(f"执行SQL失败: {sql} | 错误: {e}") from e
         finally:
             if cursor:
                 cursor.close()
@@ -483,134 +427,12 @@ class MySQLQueryBuilder(QueryBuilder):
         return expression
 
     def _build_where_clause(self, conditions: Optional[Dict]) -> Tuple[str, List]:
-        """
-        构建WHERE子句和参数，使用参数化查询
-
-        Args:
-            conditions: 查询条件
-
-        Returns:
-            (WHERE子句, 参数列表)
-        """
-        if not conditions:
-            return "", []
-
-        where_parts = []
-        params = []
-
-        # 处理逻辑组合
-        if '$or' in conditions or '$and' in conditions:
-            if '$or' in conditions:
-                subclauses = []
-                for subcond in conditions['$or']:
-                    subwhere, subparams = self._build_where_clause(subcond)
-                    if subwhere:
-                        subclauses.append(f"({subwhere})")
-                        params.extend(subparams)
-                if subclauses:
-                    where_parts.append(f"({' OR '.join(subclauses)})")
-
-            if '$and' in conditions:
-                subclauses = []
-                for subcond in conditions['$and']:
-                    subwhere, subparams = self._build_where_clause(subcond)
-                    if subwhere:
-                        subclauses.append(f"({subwhere})")
-                        params.extend(subparams)
-                if subclauses:
-                    where_parts.append(f"({' AND '.join(subclauses)})")
-
-            # 处理其余普通条件
-            other_conditions = {k: v for k, v in conditions.items()
-                                if k not in ('$or', '$and')}
-            if other_conditions:
-                subwhere, subparams = self._build_where_clause(other_conditions)
-                if subwhere:
-                    where_parts.append(subwhere)
-                    params.extend(subparams)
-        else:
-            # 处理普通条件
-            for column, value in conditions.items():
-                # 跳过特殊键
-                if column.startswith('$'):
-                    continue
-
-                # 转义列名
-                safe_col = self.escape_identifier(column.strip())
-
-                if isinstance(value, dict):
-                    # 处理操作符条件
-                    for op_symbol, op_value in value.items():
-                        op = AVAILABLE_OPERATORS.get(
-                            op_symbol.lower() if op_symbol.startswith('$') else op_symbol
-                        )
-                        if not op:
-                            raise ValueError(f"无效操作符: {op_symbol}")
-
-                        clause, clause_params = self._build_operator_clause(safe_col, op, op_value)
-                        where_parts.append(clause)
-                        params.extend(clause_params)
-                else:
-                    # 简单等值条件
-                    if value is None:
-                        where_parts.append(f"{safe_col} IS NULL")
-                    else:
-                        where_parts.append(f"{safe_col} = %s")
-                        params.append(value)
-
-        return (" AND ".join(where_parts), params) if where_parts else ("", [])
+        """构建 WHERE 子句和参数（复用 sqlcore.conditions 的共享实现）。"""
+        return build_where_clause(conditions, self.escape_identifier, "%s")
 
     def _build_operator_clause(self, column: str, operator: str, value: Any) -> Tuple[str, List]:
-        """
-        构建操作符子句
-
-        Args:
-            column: 列名（已转义）
-            operator: 操作符
-            value: 值
-
-        Returns:
-            (子句, 参数列表)
-        """
-        params = []
-
-        if operator in ('BETWEEN', 'NOT BETWEEN'):
-            if not isinstance(value, (list, tuple)) or len(value) != 2:
-                raise ValueError(f"{operator} 需要两个值的列表")
-            clause = f"{column} {operator} %s AND %s"
-            params.extend(value)
-
-        elif operator in ('IN', 'NOT IN'):
-            if not isinstance(value, (list, tuple)):
-                raise ValueError(f"{operator} 需要列表或元组")
-            if not value:  # 空列表处理
-                clause = "1=0" if operator == 'IN' else "1=1"
-            else:
-                placeholders = ', '.join(['%s'] * len(value))
-                clause = f"{column} {operator} ({placeholders})"
-                params.extend(value)
-
-        elif operator in ('IS', 'IS NOT'):
-            if value is None:
-                clause = f"{column} {operator} NULL"
-            else:
-                clause = f"{column} {operator} %s"
-                params.append(value)
-
-        elif operator in ('LIKE', 'NOT LIKE'):
-            clause = f"{column} {operator} %s"
-            params.append(value)
-
-        elif operator in ('REGEXP', 'NOT REGEXP'):
-            clause = f"{column} {operator} %s"
-            params.append(value)
-
-        else:
-            # 标准比较操作符
-            clause = f"{column} {operator} %s"
-            params.append(value)
-
-        return clause, params
+        """构建单个操作符子句（共享实现，保留方法以兼容既有调用）。"""
+        return build_operator_clause(column, operator, value, "%s")
 
     def _build_field_list(self, fields: Optional[List[str]]) -> str:
         """
@@ -915,7 +737,7 @@ class MySQLQueryBuilder(QueryBuilder):
 
         # 处理连接
         join_clauses = []
-        for i, (table, alias, join_type, join_conds) in enumerate(joins, 1):
+        for table, alias, join_type, join_conds in joins:
             safe_table = self.escape_identifier(table)
             join_conditions = []
 
@@ -1063,82 +885,112 @@ class MySQLConnectionPool(ConnectionPool):
         self.connection_timeout = connection_timeout
         self.logger = logger
 
-        self._pool = []  # 空闲连接池
-        self._active = 0  # 活跃连接数
+        self._pool = queue.Queue(maxsize=max_connections)  # 空闲连接
+        self._created = 0  # 当前存活的连接总数（空闲 + 使用中）
+        self._lock = threading.Lock()  # 保护 _created
 
     def get_connection(self) -> pymysql.connections.Connection:
-        """获取连接"""
-        # 首先尝试从池中获取
-        if self._pool:
-            conn = self._pool.pop()
-            # 检查连接是否有效
+        """获取连接（线程安全）。
+
+        配额为空闲连接数 + 已创建连接数，最多 ``max_connections`` 个；
+        无空闲连接且已达上限时，最多等待 ``connection_timeout`` 秒。
+        """
+        deadline = time.monotonic() + self.connection_timeout
+
+        while True:
+            # 1. 先尝试空闲连接
+            try:
+                conn = self._pool.get_nowait()
+            except queue.Empty:
+                conn = None
+
+            if conn is None:
+                # 2. 未达上限则新建；否则等待空闲连接释放
+                with self._lock:
+                    can_create = self._created < self.max_connections
+                    if can_create:
+                        self._created += 1
+
+                if can_create:
+                    try:
+                        conn = self.adapter.get_connection()
+                    except Exception:
+                        with self._lock:
+                            self._created = max(0, self._created - 1)
+                        raise
+                    if self.logger:
+                        self.logger.debug(f"创建新连接，当前存活连接: {self._created}")
+                    return conn
+
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    if self.logger:
+                        self.logger.error("连接池已满，无法创建新连接")
+                    raise RuntimeError("连接池已满，无法获取连接")
+                try:
+                    conn = self._pool.get(timeout=remaining)
+                except queue.Empty:
+                    if self.logger:
+                        self.logger.error("连接池已满，无法创建新连接")
+                    raise RuntimeError("连接池已满，无法获取连接")
+
+            # 3. 校验取出的连接
             try:
                 conn.ping(reconnect=True)
                 if self.logger:
                     self.logger.debug("从连接池获取连接")
                 return conn
             except pymysql.Error:
-                # 连接无效，丢弃并创建新连接
+                # 连接已失效：销毁并扣减存活计数，继续下一轮
                 if self.logger:
-                    self.logger.debug("连接池中的连接无效，创建新连接")
-                self._active -= 1  # 减少计数，因为这个连接已经无效
-
-        # 如果没有可用连接或连接无效，创建新连接
-        if self._active >= self.max_connections:
-            # 等待连接释放
-            wait_time = 0
-            while self._active >= self.max_connections and wait_time < self.connection_timeout:
-                time.sleep(0.1)
-                wait_time += 0.1
-
-            if self._active >= self.max_connections:
-                if self.logger:
-                    self.logger.error("连接池已满，无法创建新连接")
-                raise RuntimeError("连接池已满，无法获取连接")
-
-        # 创建新连接
-        conn = self.adapter.get_connection()
-        self._active += 1
-        if self.logger:
-            self.logger.debug(f"创建新连接，当前活跃连接: {self._active}")
-        return conn
+                    self.logger.debug("连接池中的连接无效，销毁后重试")
+                try:
+                    conn.close()
+                except (pymysql.Error, OSError):
+                    pass
+                with self._lock:
+                    self._created = max(0, self._created - 1)
 
     def release_connection(self, connection: pymysql.connections.Connection):
-        """释放连接回池"""
+        """释放连接回池；无效连接会被关闭并扣减存活计数。"""
         if connection is None:
             return
 
         if connection.open:
-            # 重置连接状态
             try:
                 connection.ping(reconnect=True)
-                self._pool.append(connection)
+                self._pool.put_nowait(connection)
                 if self.logger:
                     self.logger.debug("连接释放回连接池")
+                return
             except pymysql.Error:
-                # 连接无效，关闭
-                try:
-                    connection.close()
-                except:
-                    pass
                 if self.logger:
                     self.logger.debug("无效连接已关闭")
-        else:
-            # 连接已关闭，减少计数
-            if self.logger:
-                self.logger.debug("连接已关闭")
+            except queue.Full:
+                # 理论上不会发生（池容量 >= 存活上限），兜底直接关闭
+                if self.logger:
+                    self.logger.debug("连接池已满，直接关闭连接")
 
-        self._active -= 1
+        try:
+            connection.close()
+        except (pymysql.Error, OSError):
+            pass
+        with self._lock:
+            self._created = max(0, self._created - 1)
 
     def close_all(self):
-        """关闭所有连接"""
-        for conn in self._pool:
+        """关闭所有空闲连接并重置计数。"""
+        while True:
+            try:
+                conn = self._pool.get_nowait()
+            except queue.Empty:
+                break
             try:
                 conn.close()
-            except:
+            except (pymysql.Error, OSError):
                 pass
-        self._pool.clear()
-        self._active = 0
+        with self._lock:
+            self._created = 0
         if self.logger:
             self.logger.info("所有连接已关闭")
 
@@ -1179,22 +1031,62 @@ class Mysqlop(SQLutilop):
 
         self.autoreconnect = autoreconnect
         self.reconnect_retries = reconnect_retries
-        self.__selected_db = database
-        self.__selected_table = None
-        self.__connection = None
-        self.__in_transaction = False
 
-        # 初始化SQL历史记录功能
+        # 运行状态由协作类共享；对外仍通过 get_curdb/get_curtable 读取
+        self._state = MySQLState(database)
+
+        # 初始化SQL历史记录功能（存储与写入细节见 MySQLHistoryManager）
         self.enable_history = enable_history
-        if self.enable_history:
-            self.__history = SQLHistory(
-                max_records=history_max_records,
-                auto_save=history_auto_save,
-                save_path=history_save_path,
-                logger=self.logger
-            )
-        else:
-            self.__history = None
+        self._history_manager = MySQLHistoryManager(
+            state=self._state,
+            enabled=lambda: self.enable_history,
+            max_records=history_max_records,
+            auto_save=history_auto_save,
+            save_path=history_save_path,
+            logger=self.logger,
+        )
+
+        # 连接、连接池与事务
+        self._conn_manager = MySQLConnectionManager(
+            adapter=self.adapter,
+            pool=self.connection_pool,
+            logger=self.logger,
+            state=self._state,
+            history=self._history_manager,
+            autoreconnect=autoreconnect,
+            reconnect_retries=reconnect_retries,
+        )
+
+        # 底层语句执行（重试、自动提交、历史记录）
+        self._executor = MySQLExecutor(
+            logger=self.logger,
+            state=self._state,
+            history=self._history_manager,
+            connection=self._conn_manager,
+            autoreconnect=autoreconnect,
+        )
+
+        # 元数据与库/表管理
+        self._meta = MySQLMeta(
+            adapter=self.adapter,
+            pool=self.connection_pool,
+            builder=self.query_builder,
+            logger=self.logger,
+            state=self._state,
+            history=self._history_manager,
+            connection=self._conn_manager,
+            executor=self._executor,
+        )
+
+        # 业务数据操作（增删改查、分页/分片、连接查询）
+        self._data = MySQLDataAccess(
+            builder=self.query_builder,
+            logger=self.logger,
+            state=self._state,
+            executor=self._executor,
+            connection=self._conn_manager,
+            meta=self._meta,
+        )
 
         self.logger.info(f'MySQL工具初始化完成 host: {host}, port: {port}, user: {user}, database: {database}')
         if self.enable_history:
@@ -1208,6 +1100,58 @@ class Mysqlop(SQLutilop):
             Logger: 日志记录器实例
         """
         return set_log("hzgt.mysql", fpath="logs", fname="mysql")
+
+    # ------------------ 字典 / JSON 式入口 ------------------
+    @classmethod
+    def from_dict(cls, cfg: Union[Dict[str, Any], str], connect: bool = False) -> "Mysqlop":
+        """根据字典或 JSON 字符串创建实例。
+
+        用法::
+
+            db = Mysqlop.from_dict({"host": "127.0.0.1", "port": 3306,
+                                    "user": "root", "passwd": "123456",
+                                    "database": "demo"}, connect=True)
+            db.apply({"action": "select", "table": "users",
+                      "conditions": {"age": {"$gt": 18}}})
+
+        配置中也允许嵌套在 ``{"mysql": {...}}`` 下。
+        ``connect=True`` 时构造后立即连接。
+        """
+        data = load_spec(cfg)
+        data = select_section(data, "mysql")
+        op = cls(
+            host=data.get("host", "127.0.0.1"),
+            port=int(data.get("port", 3306)),
+            user=data.get("user", data.get("username", "root")),
+            passwd=data.get("passwd", data.get("password", "")),
+            database=data.get("database", data.get("db")),
+            charset=data.get("charset", "utf8mb4"),
+            logger=data.get("logger"),
+            autoreconnect=data.get("autoreconnect", True),
+            reconnect_retries=data.get("reconnect_retries", 3),
+            pool_size=data.get("pool_size", 5),
+            enable_history=data.get("enable_history", True),
+            history_max_records=data.get("history_max_records", 100),
+            history_auto_save=data.get("history_auto_save", False),
+            history_save_path=data.get("history_save_path"),
+        )
+        if connect or data.get("connect", False):
+            op.connect()
+        return op
+
+    @classmethod
+    def from_json(cls, text: str, connect: bool = False) -> "Mysqlop":
+        """同 :meth:`from_dict`，显式声明入参为 JSON 字符串。"""
+        return cls.from_dict(text, connect=connect)
+
+    @classmethod
+    def open(cls, cfg: Union[Dict[str, Any], str]) -> "Mysqlop":
+        """构造并立即建立连接（字典 / JSON）。"""
+        return cls.from_dict(cfg, connect=True)
+
+    def apply(self, spec: Union[Dict[str, Any], str], raise_on_error: bool = False) -> Dict[str, Any]:
+        """用一条字典 / JSON 完成一次数据库操作，返回统一结构。"""
+        return apply_spec(self, spec, raise_on_error, dialect="mysql")
 
     def _record_sql_history(self, sql: str, params: Optional[Any] = None,
                             duration: float = 0.0, status: SQLExecutionStatus = SQLExecutionStatus.SUCCESS,
@@ -1230,10 +1174,7 @@ class Mysqlop(SQLutilop):
         Returns:
             历史记录对象，如果未启用历史记录则返回None
         """
-        if not self.enable_history or not self.__history:
-            return None
-
-        return self.__history.add_record(
+        return self._history_manager.record(
             sql=sql,
             params=params,
             duration=duration,
@@ -1241,277 +1182,58 @@ class Mysqlop(SQLutilop):
             affected_rows=affected_rows,
             result_count=result_count,
             error_message=error_message,
-            database=self.__selected_db,
-            table=self.__selected_table,
-            user_tag=user_tag
+            user_tag=user_tag,
+        )
+
+    def _record_result(self, sql: str, params: Optional[Any], start_time: float,
+                       status: SQLExecutionStatus, *,
+                       affected_rows: Optional[int] = None,
+                       result_count: Optional[int] = None,
+                       error_message: Optional[str] = None,
+                       user_tag: Optional[str] = None) -> Optional[SQLHistoryRecord]:
+        """统一记录一次 SQL 执行结果（成功或失败）到历史。
+
+        委托 :meth:`MySQLHistoryManager.record_result` 计算耗时并写入。
+        """
+        return self._history_manager.record_result(
+            sql=sql,
+            params=params,
+            start_time=start_time,
+            status=status,
+            affected_rows=affected_rows,
+            result_count=result_count,
+            error_message=error_message,
+            user_tag=user_tag,
         )
 
     # ------------------ 内部核心SQL执行方法 ------------------
     def _execute_sql(self, sql: str, args: Optional[Union[tuple, dict, list]] = None,
-                     user_tag: Optional[str] = None, return_last_id: bool = False) -> Any:
+                     user_tag: Optional[str] = None, return_last_id: bool = False,
+                     return_affected: bool = False) -> Any:
+        """执行任意 SQL（委托 :class:`MySQLExecutor`）。
+
+        参数与返回值含义见 :meth:`MySQLExecutor.execute_sql`。
         """
-        内部核心SQL执行方法，包含历史记录逻辑
-
-        Args:
-            sql: SQL语句
-            args: 参数
-            user_tag: 用户标签，用于标记历史记录
-            return_last_id: 是否返回最后插入的ID
-
-        Returns:
-            执行结果或最后插入的ID
-        """
-        start_time = time.time()
-        status = SQLExecutionStatus.SUCCESS
-        last_id = None
-
-        for attempt in range(2):  # 最多重试1次
-            try:
-                self._ensure_connection()
-                cursor = self.__connection.cursor()
-                try:
-                    affected_rows = cursor.execute(sql, args)
-                    if not self.__in_transaction and sql.strip().upper().startswith(('INSERT', 'UPDATE', 'DELETE')):
-                        self.__connection.commit()
-
-                    result = cursor.fetchall()
-
-                    # 获取最后插入的ID
-                    if return_last_id:
-                        last_id = cursor.lastrowid
-
-                    # 记录成功的SQL历史
-                    duration = time.time() - start_time
-                    self._record_sql_history(
-                        sql=sql,
-                        params=args,
-                        duration=duration,
-                        status=status,
-                        affected_rows=affected_rows,
-                        result_count=len(result) if result else None,
-                        user_tag=user_tag
-                    )
-
-                    return last_id if return_last_id else result
-                finally:
-                    cursor.close()
-            except pymysql.OperationalError as e:
-                if attempt == 0 and self.autoreconnect:
-                    self.logger.warning(f"执行SQL失败, 尝试重新连接: {e}")
-                    self.connect()
-                    continue
-                if not self.__in_transaction:
-                    self.__connection.rollback()
-                self.logger.error(f"执行SQL失败: {sql} | 参数: {args}")
-
-                # 记录失败的SQL历史
-                status = SQLExecutionStatus.ERROR
-                error_message = str(e)
-                duration = time.time() - start_time
-                self._record_sql_history(
-                    sql=sql,
-                    params=args,
-                    duration=duration,
-                    status=status,
-                    error_message=error_message,
-                    user_tag=user_tag
-                )
-
-                raise RuntimeError(e) from None
-            except Exception as e:
-                if not self.__in_transaction:
-                    self.__connection.rollback()
-                self.logger.error(f"执行SQL时发生错误: {e}")
-
-                # 记录失败的SQL历史
-                status = SQLExecutionStatus.ERROR
-                error_message = str(e)
-                duration = time.time() - start_time
-                self._record_sql_history(
-                    sql=sql,
-                    params=args,
-                    duration=duration,
-                    status=status,
-                    error_message=error_message,
-                    user_tag=user_tag
-                )
-
-                raise RuntimeError(e) from None
+        return self._executor.execute_sql(
+            sql, args, user_tag=user_tag,
+            return_last_id=return_last_id, return_affected=return_affected)
 
     def _query_sql(self, sql: str, args: Optional[Union[tuple, dict, list]] = None,
                    bool_dict: bool = False, size: Optional[int] = None,
                    user_tag: Optional[str] = None) -> Union[List[Dict[str, Any]], Dict[str, Any]]:
-        """
-        内部核心查询方法，包含历史记录逻辑
-
-        Args:
-            sql: SQL查询语句
-            args: 查询参数
-            bool_dict: 返回格式为 True 字典Dict[str, Any] False 列表List[Dict[str, Any]]
-            size: 批量获取大小，若不指定则一次性获取全部结果
-            user_tag: 用户标签，用于标记历史记录
-
-        Returns:
-            查询结果列表，每项为一个字典
-        """
-        start_time = time.time()
-        status = SQLExecutionStatus.SUCCESS
-
-        self._ensure_connection()
-        cursor = None
-        try:
-            cursor = self.__connection.cursor(DictCursor)
-            cursor.execute(sql, args)
-
-            if size is None:
-                # 原有行为，一次获取所有结果
-                result = list(cursor.fetchall())
-            else:
-                # 分批获取
-                result = []
-                while True:
-                    batch = cursor.fetchmany(size)
-                    if not batch:
-                        break
-                    result.extend(batch)
-
-            result_count = len(result)
-
-            # 记录成功的SQL历史
-            duration = time.time() - start_time
-            self._record_sql_history(
-                sql=sql,
-                params=args,
-                duration=duration,
-                status=status,
-                result_count=result_count,
-                user_tag=user_tag
-            )
-
-            if bool_dict and result:
-                return {key: [item[key] for item in result] for key in result[0]}
-            return result
-        except Exception as e:
-            self.logger.error(f"执行查询失败: {sql} | {e}")
-
-            # 记录失败的SQL历史
-            status = SQLExecutionStatus.ERROR
-            error_message = str(e)
-            duration = time.time() - start_time
-            self._record_sql_history(
-                sql=sql,
-                params=args,
-                duration=duration,
-                status=status,
-                error_message=error_message,
-                user_tag=user_tag
-            )
-
-            raise RuntimeError(e) from None
-        finally:
-            if cursor:
-                cursor.close()
+        """执行查询（委托 :class:`MySQLExecutor`）。"""
+        return self._executor.query_sql(
+            sql, args, bool_dict=bool_dict, size=size, user_tag=user_tag)
 
     def _query_one(self, sql: str, args: Optional[Union[tuple, dict, list]] = None,
                    user_tag: Optional[str] = None) -> Optional[Dict[str, Any]]:
-        """
-        查询单条记录
-
-        Args:
-            sql: SQL查询语句
-            args: 查询参数
-            user_tag: 用户标签，用于标记历史记录
-
-        Returns:
-            单条记录字典，未找到时返回None
-        """
-        results = self._query_sql(sql, args, user_tag=user_tag)
-        return results[0] if results else None
+        """查询单条记录（委托 :class:`MySQLExecutor`）。"""
+        return self._executor.query_one(sql, args, user_tag=user_tag)
 
     def _executemany_sql(self, sql: str, args_list: List[Union[tuple, dict]],
                          user_tag: Optional[str] = None) -> Any:
-        """
-        内部核心批量执行方法，包含历史记录逻辑
-
-        Args:
-            sql: SQL语句
-            args_list: 参数列表
-            user_tag: 用户标签，用于标记历史记录
-
-        Returns:
-            影响的行数
-        """
-        if not args_list:
-            return None
-
-        start_time = time.time()
-        status = SQLExecutionStatus.SUCCESS
-
-        for attempt in range(2):  # 最多重试1次
-            try:
-                self._ensure_connection()
-                cursor = self.__connection.cursor()
-                try:
-                    affected_rows = cursor.executemany(sql, args_list)
-                    if not self.__in_transaction:
-                        self.__connection.commit()
-
-                    # 记录成功的SQL历史
-                    duration = time.time() - start_time
-                    self._record_sql_history(
-                        sql=sql,
-                        params=f"批量执行 {len(args_list)} 条记录",
-                        duration=duration,
-                        status=status,
-                        affected_rows=affected_rows,
-                        user_tag=user_tag
-                    )
-
-                    return affected_rows
-                finally:
-                    cursor.close()
-            except pymysql.OperationalError as e:
-                if attempt == 0 and self.autoreconnect:
-                    self.logger.warning(f"执行批量SQL失败, 尝试重新连接: {e}")
-                    self.connect()
-                    continue
-                if not self.__in_transaction:
-                    self.__connection.rollback()
-                self.logger.error(f"执行批量SQL失败: {sql}")
-
-                # 记录失败的SQL历史
-                status = SQLExecutionStatus.ERROR
-                error_message = str(e)
-                duration = time.time() - start_time
-                self._record_sql_history(
-                    sql=sql,
-                    params=f"批量执行 {len(args_list)} 条记录",
-                    duration=duration,
-                    status=status,
-                    error_message=error_message,
-                    user_tag=user_tag
-                )
-
-                raise RuntimeError(e) from None
-            except Exception as e:
-                if not self.__in_transaction:
-                    self.__connection.rollback()
-                self.logger.error(f"执行批量SQL时发生错误: {e}")
-
-                # 记录失败的SQL历史
-                status = SQLExecutionStatus.ERROR
-                error_message = str(e)
-                duration = time.time() - start_time
-                self._record_sql_history(
-                    sql=sql,
-                    params=f"批量执行 {len(args_list)} 条记录",
-                    duration=duration,
-                    status=status,
-                    error_message=error_message,
-                    user_tag=user_tag
-                )
-
-                raise RuntimeError(e) from None
+        """批量执行 SQL（委托 :class:`MySQLExecutor`）。"""
+        return self._executor.executemany_sql(sql, args_list, user_tag=user_tag)
 
     # ------------------ 连接管理方法 ------------------
 
@@ -1525,1229 +1247,228 @@ class Mysqlop(SQLutilop):
         if exc_type is not None:
             self.logger.error(f"发生异常: {exc_val}")
             self.rollback()
-        elif self.__in_transaction:
+        elif self._state.in_transaction:
             self.commit()
         self.close()
 
     def connect(self):
-        """建立数据库连接"""
-        for attempt in range(1, self.reconnect_retries + 1):
-            try:
-                if self.__connection is not None:
-                    self.close()
-                self.__connection = self.connection_pool.get_connection()
-                self.logger.info(f"MySQL连接成功(数据库: {self.__selected_db})")
-                
-                # 记录连接历史
-                if self.enable_history and self.__history:
-                    # 构造完整的连接信息（密码脱敏）
-                    host = self.adapter.config["host"]
-                    port = self.adapter.config["port"]
-                    user = self.adapter.config["user"]
-                    database = self.__selected_db or "N/A"
-                    
-                    # 使用注释形式记录连接信息，明确标注这不是可执行SQL
-                    connect_sql = f"mysql -h {host} -P {port} -u {user} -p -D {database}"
-                    
-                    self._record_sql_history(
-                        sql=connect_sql,
-                        params={"host": host, "port": port, 
-                                "user": user, "database": database,
-                                "password": "***"},  # 密码脱敏
-                        duration=0.0,
-                        status=SQLExecutionStatus.SUCCESS,
-                        user_tag="数据库连接"
-                    )
-                return
-            except Exception as e:
-                self.logger.error(f"连接失败(尝试 {attempt}/{self.reconnect_retries}): {e}")
-                if attempt == self.reconnect_retries:
-                    # 记录连接失败历史
-                    if self.enable_history and self.__history:
-                        host = self.adapter.config["host"]
-                        port = self.adapter.config["port"]
-                        user = self.adapter.config["user"]
-                        database = self.__selected_db or "N/A"
-                        
-                        # 使用注释形式记录连接信息（密码脱敏）
-                        connect_sql = f"-- CONNECT: mysql -h {host} -P {port} -u {user} -p*** -D {database} [FAILED]"
-                        
-                        self._record_sql_history(
-                            sql=connect_sql,
-                            params={"host": host, "port": port, 
-                                    "user": user, "database": database,
-                                    "password": "***"},  # 密码脱敏
-                            duration=0.0,
-                            status=SQLExecutionStatus.ERROR,
-                            error_message=str(e),
-                            user_tag="数据库连接失败"
-                        )
-                    raise RuntimeError(f"数据库连接失败, 重试{self.reconnect_retries}次后仍不可用: {e}") from None
-                time.sleep(1)  # 等待后重试
+        """建立数据库连接（委托 :class:`MySQLConnectionManager`）。"""
+        self._conn_manager.connect()
 
     def start(self):
-        """建立数据库连接"""
-        self.connect()
+        """建立数据库连接（``connect`` 的别名）。"""
+        self._conn_manager.start()
 
     def _ensure_connection(self):
-        """确保数据库连接有效"""
-        if self.__connection is None:
-            self.connect()
-            return
-
-        try:
-            # 检查连接是否有效
-            self.__connection.ping(reconnect=True)
-        except:
-            if self.autoreconnect:
-                self.logger.warning("连接已断开，尝试重新连接")
-                self.connect()
-            else:
-                raise RuntimeError("数据库连接已断开，且未启用自动重连")
+        """确保数据库连接有效（委托 :class:`MySQLConnectionManager`）。"""
+        self._conn_manager.ensure_connection()
 
     def close(self):
-        """关闭数据库连接"""
-        if self.__connection:
-            try:
-                if self.__in_transaction:
-                    self.logger.warning("关闭连接时有未提交的事务，执行回滚")
-                    self.rollback()
-                
-                # 记录断开连接历史
-                if self.enable_history and self.__history:
-                    database = self.__selected_db or "N/A"
-                    disconnect_sql = f"-- DISCONNECT: Connection to {database} closed"
-                    
-                    self._record_sql_history(
-                        sql=disconnect_sql,
-                        params={"database": database},
-                        duration=0.0,
-                        status=SQLExecutionStatus.SUCCESS,
-                        user_tag="数据库断开连接"
-                    )
-                
-                self.connection_pool.release_connection(self.__connection)
-                self.logger.debug("MySQL连接已归还到连接池")
-            finally:
-                self.__connection = None
+        """关闭数据库连接（委托 :class:`MySQLConnectionManager`）。"""
+        self._conn_manager.close()
 
     def disconnect(self):
-        """关闭数据库连接"""
-        self.close()
+        """关闭数据库连接（``close`` 的别名）。"""
+        self._conn_manager.disconnect()
 
     def commit(self):
-        """提交事务"""
-        if self.__connection and self.__in_transaction:
-            self.__connection.commit()
-            self.__in_transaction = False
-            self.logger.debug("事务已提交")
-            
-            # 记录事务提交历史
-            if self.enable_history and self.__history:
-                self._record_sql_history(
-                    sql="COMMIT TRANSACTION",
-                    params=None,
-                    duration=0.0,
-                    status=SQLExecutionStatus.SUCCESS,
-                    user_tag="事务提交"
-                )
+        """提交事务（委托 :class:`MySQLConnectionManager`）。"""
+        self._conn_manager.commit()
 
     def rollback(self):
-        """回滚事务"""
-        if self.__connection and self.__in_transaction:
-            self.__connection.rollback()
-            self.__in_transaction = False
-            self.logger.debug("事务已回滚")
-            
-            # 记录事务回滚历史
-            if self.enable_history and self.__history:
-                self._record_sql_history(
-                    sql="ROLLBACK TRANSACTION",
-                    params=None,
-                    duration=0.0,
-                    status=SQLExecutionStatus.SUCCESS,
-                    user_tag="事务回滚"
-                )
+        """回滚事务（委托 :class:`MySQLConnectionManager`）。"""
+        self._conn_manager.rollback()
 
     def _begin_transaction(self):
-        """开始事务"""
-        self._ensure_connection()
-        if not self.__in_transaction:
-            self.__connection.begin()
-            self.__in_transaction = True
-            self.logger.debug("开始新事务")
+        """开始事务（委托 :class:`MySQLConnectionManager`）。"""
+        self._conn_manager.begin_transaction()
 
     def _end_transaction(self, commit: bool = True):
-        """结束事务"""
-        if commit:
-            self.commit()
-        else:
-            self.rollback()
+        """结束事务（委托 :class:`MySQLConnectionManager`）。"""
+        self._conn_manager.end_transaction(commit)
 
     @contextmanager
     def transaction(self):
-        """事务上下文管理器"""
-        self._begin_transaction()
-        try:
+        """事务上下文管理器。
+
+        委托 :meth:`MySQLConnectionManager.transaction`；异常时回滚并包装为
+        :class:`SQLExecutionError`。``with db.transaction():`` 用法不变。
+        """
+        with self._conn_manager.transaction():
             yield
-            self._end_transaction(commit=True)
-        except Exception as e:
-            self._end_transaction(commit=False)
-            raise RuntimeError(e) from None
 
     # ------------------ 流式查询方法 ------------------
 
     def _stream_query(self, sql: str, args: Optional[Union[tuple, dict, list]] = None,
                       size: int = 5000, bool_dict: bool = False,
                       use_server_side_cursor: bool = True,
+                      use_query_cache: bool = True,
                       user_tag: Optional[str] = None) -> Generator[
             Union[Dict[str, Any], Dict[str, List]], None, None]:
+        """流式执行查询（委托 :class:`MySQLExecutor`）。
+
+        Returns:
+            生成器：``bool_dict=False`` 时逐行 yield 记录字典；
+            ``bool_dict=True`` 时逐批 yield 列式字典。
         """
-        流式执行查询，以迭代器方式返回结果，适合大数据量查询
-
-        Args:
-            sql: SQL查询语句
-            args: 查询参数
-            size: 每次获取的批量大小
-            bool_dict: 是否以字典形式返回结果 {列名: [列值列表]}
-            use_server_side_cursor: 是否使用服务器端游标，可减少内存占用
-            user_tag: 用户标签，用于标记历史记录
-
-        Yields:
-            如果bool_dict为False: 每条查询结果记录
-            如果bool_dict为True: 批量记录的字典表示 {列名: [批次中该列的所有值]}
-        """
-        start_time = time.time()
-        total_rows = 0
-        status = SQLExecutionStatus.SUCCESS
-
-        self._ensure_connection()
-        cursor = None
-        try:
-            # 添加SQL_NO_CACHE提示，避免缓存影响测试结果
-            if sql.upper().startswith("SELECT") and "SQL_NO_CACHE" not in sql.upper():
-                sql = sql.replace("SELECT", "SELECT SQL_NO_CACHE", 1)
-
-            # 使用SSCursor实现服务器端游标，显著减少客户端内存占用
-            if use_server_side_cursor:
-                cursor = self.__connection.cursor(SSCursor)
-            else:
-                cursor = self.__connection.cursor(DictCursor)
-
-            query_start_time = time.time()
-            self.logger.debug(f"执行查询: {sql}")
-            cursor.execute(sql, args)
-            query_time = time.time() - query_start_time
-            self.logger.debug(f"SQL执行时间: {query_time:.2f}秒")
-
-            # 针对bool_dict模式的优化
-            if bool_dict:
-                # 预初始化字段名列表，避免每批数据都重新检查
-                field_names = None
-
-                while True:
-                    start_fetch = time.time()
-                    batch = cursor.fetchmany(size)
-                    fetch_time = time.time() - start_fetch
-                    if not batch:
-                        break
-
-                    total_rows += len(batch)
-                    self.logger.debug(f"获取{len(batch)}行数据用时: {fetch_time:.2f}秒")
-
-                    if not field_names and batch:
-                        # 第一批时初始化字段名
-                        if isinstance(batch[0], dict):
-                            field_names = list(batch[0].keys())
-                        else:
-                            # SSCursor返回元组，需要从游标描述中获取字段名
-                            field_names = [desc[0] for desc in cursor.description]
-
-                    # 更高效地构建字典结果
-                    start_conv = time.time()
-                    result_dict = {field: [] for field in field_names}
-
-                    if isinstance(batch[0], dict):
-                        # DictCursor返回的是字典
-                        for row in batch:
-                            for field in field_names:
-                                result_dict[field].append(row[field])
-                    else:
-                        # SSCursor返回的是元组
-                        for row in batch:
-                            for i, field in enumerate(field_names):
-                                result_dict[field].append(row[i])
-
-                    conv_time = time.time() - start_conv
-                    self.logger.debug(f"转换数据格式用时: {conv_time:.2f}秒")
-
-                    yield result_dict
-            else:
-                # 普通模式逐行返回
-                for row in cursor:
-                    total_rows += 1
-                    if isinstance(row, dict):
-                        yield row
-                    else:
-                        # SSCursor返回元组，转为字典
-                        field_names = [desc[0] for desc in cursor.description]
-                        yield {field_names[i]: value for i, value in enumerate(row)}
-
-            # 记录成功的SQL历史
-            duration = time.time() - start_time
-            self._record_sql_history(
-                sql=sql,
-                params=args,
-                duration=duration,
-                status=status,
-                result_count=total_rows,
-                user_tag=user_tag
-            )
-
-        except Exception as e:
-            self.logger.error(f"流式查询失败: {sql} | {e}")
-
-            # 记录失败的SQL历史
-            status = SQLExecutionStatus.ERROR
-            error_message = str(e)
-            duration = time.time() - start_time
-            self._record_sql_history(
-                sql=sql,
-                params=args,
-                duration=duration,
-                status=status,
-                error_message=error_message,
-                user_tag=user_tag
-            )
-
-            raise RuntimeError(f"流式查询失败: {e}") from None
-        finally:
-            if cursor:
-                cursor.close()
+        return self._executor.stream_query(
+            sql=sql, args=args, size=size, bool_dict=bool_dict,
+            use_server_side_cursor=use_server_side_cursor,
+            use_query_cache=use_query_cache, user_tag=user_tag)
 
     # ------------------ 业务方法 ------------------
     def select_db(self, dbname: str):
-        """
-        选择数据库
-
-        Args:
-            dbname: 数据库名
-        """
-        # 如果已经是当前数据库，无需切换
-        if self.__selected_db == dbname:
-            return
-
-        old_db = self.__selected_db
-        self.__selected_db = dbname
-        self.logger.info(f"切换数据库: {old_db} -> {dbname}")
-
-        try:
-            # 如果已经有连接，先执行 USE 命令
-            if self.__connection:
-                try:
-                    # 尝试直接切换数据库
-                    safe_db = self._escape_identifier(dbname)
-                    self._execute_sql(f"USE {safe_db}", user_tag=f"切换数据库到{dbname}")
-                    self.logger.debug(f"已通过USE命令切换数据库到 {dbname}")
-                    return  # 成功切换，无需重新连接
-                except Exception as e:
-                    self.logger.warning(f"USE命令失败，将重新连接: {e}")
-                    # 如果USE失败，关闭连接并重新建立
-                    self.close()
-
-            # 更新连接配置
-            self.adapter.config["database"] = dbname
-
-            # 如果连接池存在，关闭所有连接（强制使用新配置）
-            if hasattr(self, 'connection_pool') and self.connection_pool:
-                self.connection_pool.close_all()
-
-            # 重新连接
-            self.connect()
-            
-            # 记录数据库切换历史（如果connect中未记录）
-            if self.enable_history and self.__history:
-                from .sqlcore import SQLExecutionStatus
-                # 检查是否已有CONNECT记录，避免重复
-                recent_history = self.__history.get_all_records()
-                has_connect_record = any(
-                    r.sql == "CONNECT" and r.database == dbname 
-                    for r in recent_history[-5:]  # 检查最近5条
-                )
-                if not has_connect_record:
-                    self._record_sql_history(
-                        sql=f"USE {self._escape_identifier(dbname)}",
-                        params={"from_database": old_db, "to_database": dbname},
-                        duration=0.0,
-                        status=SQLExecutionStatus.SUCCESS,
-                        user_tag=f"切换数据库从{old_db}到{dbname}"
-                    )
-
-        except Exception as e:
-            # 恢复原来的数据库设置
-            self.__selected_db = old_db
-            self.logger.error(f"切换数据库失败: {e}")
-            
-            # 记录切换失败历史
-            if self.enable_history and self.__history:
-                from .sqlcore import SQLExecutionStatus
-                self._record_sql_history(
-                    sql=f"USE {self._escape_identifier(dbname)}",
-                    params={"from_database": old_db, "to_database": dbname},
-                    duration=0.0,
-                    status=SQLExecutionStatus.ERROR,
-                    error_message=str(e),
-                    user_tag=f"切换数据库失败"
-                )
-            raise RuntimeError(f"无法切换到数据库 {dbname}: {e}") from None
+        """选择数据库（委托 :class:`MySQLMeta`）。"""
+        self._meta.select_db(dbname)
 
     def select_table(self, tablename: str):
-        """
-        选择表
-
-        Args:
-            tablename: 表名
-        """
-        self.__selected_table = tablename
-        self.logger.debug(f"已记录选择表: {tablename}")
+        """记录当前表（委托 :class:`MySQLMeta`）。"""
+        self._meta.select_table(tablename)
 
     def get_curdb(self) -> str:
-        """
-        获取当前数据库名
-        Returns:
-            当前数据库名
-        """
-        if not self.__selected_db:
-            raise RuntimeError("请先选择数据库")
-        return self.__selected_db
+        """获取当前数据库名（委托 :class:`MySQLMeta`）。"""
+        return self._meta.get_curdb()
 
     def get_curtable(self) -> str:
-        """
-        获取当前表名
-        Returns:
-            当前表名
-        """
-        if not self.__selected_table:
-            raise RuntimeError("请先选择表")
-        return self.__selected_table
+        """获取当前表名（委托 :class:`MySQLMeta`）。"""
+        return self._meta.get_curtable()
 
     def get_curuser(self) -> List[Dict[str, Any]]:
-        """
-        获取当前用户名
-
-        Returns:
-            当前用户信息
-        """
-        return self._query_sql("SELECT USER()", user_tag="获取当前用户")
+        """获取当前用户（委托 :class:`MySQLMeta`）。"""
+        return self._meta.get_curuser()
 
     def get_version(self) -> List[Dict[str, Any]]:
-        """
-        获取数据库版本
-
-        Returns:
-            数据库版本信息
-        """
-        self.logger.debug(f"获取数据库版本")
-        return self._query_sql("SELECT VERSION()", user_tag="获取数据库版本")
+        """获取数据库版本（委托 :class:`MySQLMeta`）。"""
+        return self._meta.get_version()
 
     def get_all_db(self) -> List[str]:
-        """
-        获取所有数据库名
-
-        Returns:
-            所有数据库名列表
-        """
-        self.logger.debug(f"获取数据库名")
-        result = self._query_sql("SHOW DATABASES", user_tag="获取所有数据库")
-        return [row["Database"] for row in result]
+        """获取所有数据库名（委托 :class:`MySQLMeta`）。"""
+        return self._meta.get_all_db()
 
     def get_all_nonsys_db(self) -> List[str]:
-        """
-        获取除系统数据库外的所有数据库名
-
-        Returns:
-            非系统数据库名列表
-        """
-        exclude_list = ["sys", "information_schema", "mysql", "performance_schema"]
-        self.logger.debug(f"获取除系统数据库外的所有数据库名")
-        all_dbs = self.get_all_db()
-        return [db for db in all_dbs if db not in exclude_list]
+        """获取非系统数据库名（委托 :class:`MySQLMeta`）。"""
+        return self._meta.get_all_nonsys_db()
 
     def get_tables(self, dbname: str = "") -> List[str]:
-        """
-        获取指定数据库的所有表
-
-        Args:
-            dbname: 数据库名，默认为当前选择的数据库
-
-        Returns:
-            表名列表
-        """
-        dbname = dbname or self.__selected_db
-        if not dbname:
-            self.logger.error(f"未选择数据库, 无法获取表名")
-            raise ValueError(f'未选择数据库, 无法获取表名')
-
-        safe_db = self._escape_identifier(dbname)
-        self.logger.debug(f"获取数据库[{dbname}]的所有表")
-        result = self._query_sql(f"SHOW TABLES FROM {safe_db}", user_tag=f"获取数据库{dbname}的表")
-        table_column = f"Tables_in_{dbname}"
-        return [row[table_column] for row in result]
+        """获取表名列表（委托 :class:`MySQLMeta`）。"""
+        return self._meta.get_tables(dbname)
 
     def table_exists(self, tablename: str) -> bool:
-        """
-        检查表是否存在
-
-        Args:
-            tablename: 表名
-
-        Returns:
-            表是否存在
-        """
-        if not self.__selected_db:
-            raise ValueError("未选择数据库")
-
-        tables = self.get_tables()
-        return tablename in tables
+        """判断表是否存在（委托 :class:`MySQLMeta`）。"""
+        return self._meta.table_exists(tablename)
 
     def get_columns(self, tablename: str) -> List[str]:
-        """
-        获取表的列名列表
-
-        Args:
-            tablename: 表名
-
-        Returns:
-            列名列表
-        """
-        tablename = tablename or self.__selected_table
-        if not tablename:
-            raise ValueError("未指定表名")
-
-        result = self._query_sql(f"DESCRIBE {self._escape_identifier(tablename)}",
-                                 user_tag=f"获取表{tablename}的列信息")
-        return [row["Field"] for row in result]
+        """获取列名列表（委托 :class:`MySQLMeta`）。"""
+        return self._meta.get_columns(tablename)
 
     def get_table_index(self, tablename: str = '') -> List[Dict[str, Any]]:
-        """
-        获取表的索引信息
-
-        Args:
-            tablename: 表名，默认为当前选择的表
-
-        Returns:
-            索引信息列表
-        """
-        tablename = tablename or self.__selected_table
-        if not tablename:
-            raise ValueError("未指定表名")
-
-        self.logger.debug(f"获取表[{tablename}]的索引信息")
-        return self._query_sql(f"DESCRIBE {self._escape_identifier(tablename)}",
-                               user_tag=f"获取表{tablename}的索引信息")
+        """获取索引信息（委托 :class:`MySQLMeta`）。"""
+        return self._meta.get_table_index(tablename)
 
     def create_db(self, dbname: str, bool_autoselect: bool = True):
-        """
-        创建数据库
-
-        Args:
-            dbname: 需要创建的数据库名
-            bool_autoselect: 是否自动选择该数据库
-        """
-        # 注入sql检验 - 严格白名单校验
-        if not re.match(r'^[a-zA-Z0-9_$#@]+$', dbname):
-            self.logger.error(f"数据库名[{dbname}]不合法, 请使用以下符号: 字母、数字、下划线、美元符号、井号、@")
-            raise ValueError(f'数据库名[{dbname}]不合法, 请使用以下符号: 字母、数字、下划线、美元符号、井号、@')
-        
-        # 额外安全检查：防止SQL注入关键词
-        forbidden_keywords = [';', '--', '/*', '*/', 'DROP', 'DELETE', 'UPDATE', 'INSERT']
-        if any(keyword in dbname.upper() for keyword in forbidden_keywords):
-            self.logger.error(f"数据库名[{dbname}]包含非法关键词")
-            raise ValueError(f'数据库名[{dbname}]包含非法关键词')
-
-        safe_db = self._escape_identifier(dbname)
-        self._execute_sql(f"CREATE DATABASE IF NOT EXISTS {safe_db} CHARACTER SET utf8 COLLATE utf8_general_ci",
-                          user_tag=f"创建数据库{dbname}")
-        self.logger.info(f"MySQL数据库[{dbname}]创建成功")
-        if bool_autoselect:
-            self.select_db(dbname)
+        """创建数据库（委托 :class:`MySQLMeta`）。"""
+        self._meta.create_db(dbname, bool_autoselect)
 
     def drop_db(self, dbname: str):
-        """
-        删除数据库
-
-        Args:
-            dbname: 需要删除的数据库名
-        """
-        # 安全校验
-        if not re.match(r'^[a-zA-Z0-9_$#@]+$', dbname):
-            self.logger.error(f"数据库名[{dbname}]不合法")
-            raise ValueError(f'数据库名[{dbname}]不合法')
-        
-        safe_db = self._escape_identifier(dbname)
-        self.logger.warning(f"即将删除数据库: {dbname}")  # 提升日志级别
-        self._execute_sql(f"DROP DATABASE IF EXISTS {safe_db}", user_tag=f"删除数据库{dbname}")
-        self.logger.info(f"MySQL数据库[{dbname}]删除成功")
-        if dbname == self.__selected_db:
-            self.__selected_db = None
-            self.logger.debug(f"MySQL数据库[{dbname}]已清除选择")
+        """删除数据库（委托 :class:`MySQLMeta`）。"""
+        self._meta.drop_db(dbname)
 
     def create_table(self, tablename: str, attr_dict: Dict[str, str], primary_key: List[str] = None,
                      bool_id: bool = True, bool_autoselect: bool = True, **kwargs):
-        """
-        创建表
-
-        Args:
-            tablename: 需要创建的表名
-            attr_dict: 字典 {列名: MySQL数据类型}, 表示表中的列及其数据类型
-            primary_key: 主键列表
-            bool_id: 是否添加 id 为自增主键
-            bool_autoselect: 创建表格后是否自动选择该表格
-            **kwargs: 额外参数 (如 engine, charset, collate, indices)
-        """
-        # 检查表名有效性
-        if not re.match(r'^[a-zA-Z0-9_]+$', tablename):
-            self.logger.error("表名无效, 只能包含字母、数字和下划线")
-            raise ValueError("表名只能包含字母、数字和下划线")
-
-        # 检查attr_dict类型
-        if not isinstance(attr_dict, dict):
-            self.logger.error("attr_dict必须为字典类型")
-            raise TypeError("attr_dict必须为字典类型")
-
-        # 初始化主键列表
-        primary_key = primary_key.copy() if primary_key else []
-
-        # 处理自增ID逻辑
-        schema = {}
-        if bool_id:
-            if 'id' in attr_dict:
-                # 用户自定义了id列, 验证数据类型并添加AUTO_INCREMENT
-                data_type = attr_dict['id'].upper()
-                base_type = re.match(r'^\w+', data_type).group()
-                allowed_types = ['INT', 'INTEGER', 'TINYINT', 'SMALLINT', 'BIGINT']
-                if base_type not in allowed_types:
-                    self.logger.error(f"ID列的数据类型{data_type}不支持自增")
-                    raise ValueError("ID列必须为整数类型以支持自增")
-                if 'AUTO_INCREMENT' not in data_type:
-                    data_type += ' AUTO_INCREMENT'
-                schema['id'] = data_type
-                # 确保ID在主键中
-                if 'id' not in primary_key:
-                    primary_key.append('id')
-                # 添加其他列(排除ID)
-                for col, dtype in attr_dict.items():
-                    if col != 'id':
-                        schema[col] = dtype
-            else:
-                # 自动添加ID列
-                schema['id'] = "INT AUTO_INCREMENT"
-                if 'id' not in primary_key:
-                    primary_key.append('id')
-                # 添加所有列
-                schema.update(attr_dict)
-        else:
-            # 无自增ID, 直接添加所有列
-            schema = attr_dict.copy()
-
-        # 生成建表SQL
-        sql = self.query_builder.build_create_table(
-            tablename=tablename,
-            schema=schema,
-            primary_key=primary_key,
-            if_not_exists=True,
-            **kwargs
-        )
-
-        self.logger.debug(f"建表SQL: {sql}")
-
-        # 执行SQL
-        self._execute_sql(sql, user_tag=f"创建表{tablename}")
-        self.logger.info(f"创建表 {tablename} 成功")
-        if bool_autoselect:
-            self.select_table(tablename)
+        """创建表（委托 :class:`MySQLMeta`）。参数名 ``attr_dict`` 保持不变。"""
+        return self._meta.create_table(tablename, attr_dict, primary_key,
+                                       bool_id, bool_autoselect, **kwargs)
 
     def drop_table(self, tablename: str = '', if_exists: bool = True):
-        """
-        删除表
-
-        Args:
-            tablename: 表名，默认为当前选择的表
-            if_exists: 是否添加IF EXISTS子句
-        """
-        tablename = tablename or self.__selected_table
-        if not tablename:
-            raise ValueError("未指定表名")
-
-        sql = self.query_builder.build_drop_table(tablename, if_exists)
-        self._execute_sql(sql, user_tag=f"删除表{tablename}")
-        self.logger.info(f"删除表 {tablename} 成功")
-        if tablename == self.__selected_table:
-            self.__selected_table = None
+        """删除表（委托 :class:`MySQLMeta`）。"""
+        self._meta.drop_table(tablename, if_exists)
 
     def insert(self, tablename: str = '', record: Union[Dict[str, Any], List[Dict[str, Any]]] = None,
                ignore_duplicates: bool = False, return_id: bool = False, **kwargs):
-        """
-        插入数据
-
-        Args:
-            tablename: 表名，默认为当前选择的表
-            record: 要插入的记录或记录列表
-            ignore_duplicates: 是否忽略重复记录
-            return_id: 是否返回插入ID
-            **kwargs: 其他参数
-
-        Returns:
-            如果return_id为True，返回插入ID；否则返回None
-        """
-        tablename = tablename or self.__selected_table
-        if not tablename:
-            raise ValueError("未指定表名")
-
-        if not record:
-            self.logger.error("插入数据失败: record 参数不能为空")
-            raise ValueError("record 参数不能为空")
-
-        # 构建插入SQL
-        sql, params = self.query_builder.build_insert(
-            tablename=tablename,
-            data=record,
-            ignore=ignore_duplicates,
-            **kwargs
-        )
-
-        # 执行SQL
-        result = self._execute_sql(sql, params, user_tag=f"插入数据到表{tablename}", return_last_id=return_id)
-        self.logger.info(f"成功插入数据到表 {tablename}")
-        return result if return_id else None
+        """插入数据（委托 :class:`MySQLDataAccess`）。"""
+        return self._data.insert(tablename, record,
+                                 ignore_duplicates=ignore_duplicates,
+                                 return_id=return_id, **kwargs)
 
     def select(self, tablename: str = "", conditions: Dict = None,
                order: Dict[str, bool] = None, fields: List[str] = None,
                group_by: List[str] = None,
                limit: int = None, offset: int = None, bool_dict: bool = False,
                stream: bool = False, size: int = 5000,
-               use_index_hint: bool = False, use_server_side_cursor: bool = True, **kwargs) -> Union[
+               use_index_hint: bool = False, use_server_side_cursor: bool = True,
+               use_query_cache: bool = True,
+               user_tag: Optional[str] = None, **kwargs) -> Union[
             list[dict[str, Any]], dict[str, Any], Generator[dict[str, Any], None, None]]:
-        """
-        查询数据
-
-        Args:
-            tablename: 表名，默认为当前选择的表
-            conditions: 查询条件
-            order: 排序 {列名: 是否升序}
-            fields: 要查询的字段列表
-            group_by: 分组
-
-            limit: 限制返回记录数
-            offset: 跳过前N条记录
-            bool_dict: 是否以字典形式返回结果 {列名: [列值列表]}，默认为False
-            stream: 是否以流式方式返回结果，优先级高于bool_dict
-            size: 流式查询时的批量大小
-            use_index_hint: 是否添加索引提示
-            use_server_side_cursor: 是否使用服务器端游标（减少内存使用）
-            **kwargs: 其他参数
-
-        Returns:
-            如果stream为True，返回结果迭代器；
-            如果bool_dict为False，返回查询结果列表；
-            如果bool_dict为True，返回字典 {列名: [列值列表]}
-        """
-        tablename = tablename or self.__selected_table
-        if not tablename:
-            raise ValueError("未指定表名")
-
-        # 构建查询SQL
-        sql, params = self.query_builder.build_select(
-            tablename=tablename,
-            fields=fields,
-            conditions=conditions,
-            order=order,
-            group_by=group_by,
-            limit=limit,
-            offset=offset,
-            **kwargs
-        )
-
-        # 添加索引提示
-        if use_index_hint and conditions:
-            # 根据条件猜测可能的索引
-            index_candidates = []
-            for col in conditions:
-                if isinstance(col, str):
-                    index_candidates.append(col)
-
-            if index_candidates:
-                # 检查表是否有这些索引
-                safe_table = self.query_builder.escape_identifier(tablename)
-                indexes = self.get_table_index(tablename)
-                available_indexes = []
-
-                for index in indexes:
-                    if index["Column_name"] in index_candidates:
-                        available_indexes.append(index["Key_name"])
-
-                if available_indexes:
-                    # 在FROM子句后添加USE INDEX提示
-                    sql = sql.replace(f"FROM {safe_table}",
-                                      f"FROM {safe_table} USE INDEX ({', '.join(set(available_indexes))})", 1)
-
-        # 流式查询
-        if stream:
-            return self._stream_query(
-                sql=sql,
-                args=params,
-                size=size,
-                bool_dict=bool_dict,
-                use_server_side_cursor=use_server_side_cursor,
-                user_tag=f"流式查询表{tablename}"
-            )
-
-        # 普通查询
-        # print(sql,"\n", params, "\n",sql % params)
-        return self._query_sql(sql, params, bool_dict=bool_dict, user_tag=f"查询表{tablename}")
+        """查询数据（委托 :class:`MySQLDataAccess`）。"""
+        return self._data.select(
+            tablename=tablename, conditions=conditions, order=order,
+            fields=fields, group_by=group_by, limit=limit, offset=offset,
+            bool_dict=bool_dict, stream=stream, size=size,
+            use_index_hint=use_index_hint,
+            use_server_side_cursor=use_server_side_cursor,
+            use_query_cache=use_query_cache, user_tag=user_tag, **kwargs)
 
     def update(self, tablename: str = '', update_values: Dict[str, Any] = None,
                conditions: Dict = None, **kwargs):
-        """
-        更新数据
-
-        Args:
-            tablename: 表名，默认为当前选择的表
-            update_values: 要更新的值
-            conditions: 更新条件
-            **kwargs: 其他参数
-
-        Returns:
-            更新的行数
-        """
-        tablename = tablename or self.__selected_table
-        if not tablename:
-            raise ValueError("未指定表名")
-
-        if not update_values:
-            raise ValueError("update_values 不能为空")
-
-        # 构建更新SQL
-        sql, params = self.query_builder.build_update(
-            tablename=tablename,
-            update_values=update_values,
-            conditions=conditions,
-            **kwargs
-        )
-
-        # 执行更新
-        self._execute_sql(sql, params, user_tag=f"更新表{tablename}")
-        self.logger.info(f"更新表 {tablename} 成功")
-        return True  # 简化返回值
+        """更新数据（委托 :class:`MySQLDataAccess`），返回影响行数。"""
+        return self._data.update(tablename, update_values,
+                                 conditions=conditions, **kwargs)
 
     def delete(self, tablename: str = '', conditions: Dict = None, **kwargs):
-        """
-        删除数据
-
-        Args:
-            tablename: 表名，默认为当前选择的表
-            conditions: 删除条件
-            **kwargs: 其他参数
-
-        Returns:
-            删除的行数
-        """
-        tablename = tablename or self.__selected_table
-        if not tablename:
-            raise ValueError("未指定表名")
-
-        # 检查危险操作
-        if not conditions:
-            self.logger.warning("警告: 正在执行全表删除操作!")
-
-        # 构建删除SQL
-        sql, params = self.query_builder.build_delete(
-            tablename=tablename,
-            conditions=conditions,
-            **kwargs
-        )
-
-        # 执行删除
-        self._execute_sql(sql, params, user_tag=f"删除表{tablename}数据")
-        self.logger.info(f"从表 {tablename} 删除数据成功")
-        return True  # 简化返回值
+        """删除数据（委托 :class:`MySQLDataAccess`），返回删除行数。"""
+        return self._data.delete(tablename, conditions=conditions, **kwargs)
 
     def purge(self, tablename: str = ''):
-        """
-        清空表数据
-
-        Args:
-            tablename: 表名，默认为当前选择的表
-        """
-        tablename = tablename or self.__selected_table
-        if not tablename:
-            raise ValueError("未指定表名")
-        
-        # 安全校验
-        if not re.match(r'^[a-zA-Z0-9_]+$', tablename):
-            self.logger.error(f"表名[{tablename}]不合法")
-            raise ValueError(f'表名[{tablename}]不合法')
-
-        safe_table = self._escape_identifier(tablename)
-        self.logger.warning(f"即将清空表数据: {tablename}")  # 提升日志级别
-        sql = f"TRUNCATE TABLE {safe_table}"
-        self._execute_sql(sql, user_tag=f"清空表{tablename}")
-        self.logger.info(f"表 {tablename} 已清空")
+        """清空表数据（委托 :class:`MySQLDataAccess`）。"""
+        self._data.purge(tablename)
 
     def paginate(self, tablename: str = "", conditions: Dict = None,
                  fields: List[str] = None, order: Dict[str, bool] = None,
                  page: int = 1, page_size: int = 100) -> Tuple[List[Dict[str, Any]], int]:
-        """
-        分页查询
-
-        Args:
-            tablename: 表名，默认为当前选择的表
-            conditions: 查询条件
-            fields: 要查询的字段列表
-            order: 排序 {列名: 是否升序}
-            page: 页码，从1开始
-            page_size: 每页记录数
-
-        Returns:
-            (当前页数据, 总记录数)
-        """
-        tablename = tablename or self.__selected_table
-        if not tablename:
-            raise ValueError("未指定表名")
-
-        # 计算总记录数
-        count_sql, count_params = self.query_builder.build_select(
-            tablename=tablename,
-            fields=["COUNT(*) as total"],
-            conditions=conditions
-        )
-        # print(count_sql, count_params)
-
-        total_result = self._query_one(count_sql, count_params, user_tag="分页查询-计数")
-        total = total_result["total"] if total_result else 0
-
-        # 空结果快速返回
-        if total == 0:
-            return [], 0
-
-        # 查询分页数据
-        offset = (page - 1) * page_size
-        data = self.select(
-            tablename=tablename,
-            conditions=conditions,
-            fields=fields,
-            order=order,
-            limit=page_size,
-            offset=offset,
-            user_tag=f"分页查询-第{page}页"
-        )
-
-        return data, total
+        """分页查询（委托 :class:`MySQLDataAccess`）。"""
+        return self._data.paginate(tablename, conditions, fields, order, page, page_size)
 
     def analyze_query(self, sql: str, args: Optional[Union[tuple, dict, list]] = None) -> Dict[str, Any]:
-        """
-        分析查询执行计划并提供优化建议
-
-        Args:
-            sql: SQL查询语句（应为参数化后的SQL）
-            args: 查询参数
-
-        Returns:
-            分析报告
-        """
-        self._ensure_connection()
-
-        # 安全检查：确保传入的是SELECT语句
-        if not sql.strip().upper().startswith('SELECT'):
-            raise ValueError("analyze_query仅支持SELECT语句")
-        
-        # 获取执行计划
-        explain_sql = f"EXPLAIN {sql}"
-        explain_result = self._query_sql(explain_sql, args, user_tag="查询分析")
-
-        # 分析执行计划
-        analysis = {
-            "execution_plan": explain_result,
-            "recommendations": []
-        }
-
-        # 检查是否使用索引
-        for row in explain_result:
-            if row.get("key") is None and row.get("type") not in ["system", "const"]:
-                table = row.get("table", "")
-                analysis["recommendations"].append(f"表'{table}'未使用索引，考虑为查询条件添加索引")
-
-            if row.get("rows", 0) > 10000:
-                analysis["recommendations"].append(f"扫描行数较多({row.get('rows')}行)，考虑优化查询或添加索引")
-
-        return analysis
+        """分析查询执行计划（委托 :class:`MySQLDataAccess`）。"""
+        return self._data.analyze_query(sql, args)
 
     def shard_query(self, tablename: str, id_field: str,
                     conditions: Dict = None, fields: List[str] = None,
                     shard_size: int = 10000, process_func: Callable = None):
-        """
-        分片查询大表，自动按主键或指定字段进行分片查询
-
-        Args:
-            tablename: 表名
-            id_field: 用于分片的ID字段（应该有索引）
-            conditions: 查询条件
-            fields: 要查询的字段列表
-            shard_size: 每个分片大小
-            process_func: 处理每个分片数据的函数
-
-        Returns:
-            处理结果列表，如果没有process_func则返回所有数据
-        """
-        tablename = tablename or self.__selected_table
-        if not tablename:
-            raise ValueError("未指定表名")
-
-        # 获取最小和最大ID
-        min_max_sql, min_max_params = self.query_builder.build_select(
-            tablename=tablename,
-            fields=[f"MIN({id_field}) as min_id", f"MAX({id_field}) as max_id"],
-            conditions=conditions
-        )
-
-        result = self._query_one(min_max_sql, min_max_params, user_tag="分片查询-获取ID范围")
-        if not result or result['min_id'] is None:
-            return []
-
-        min_id, max_id = result['min_id'], result['max_id']
-
-        # 分片处理
-        results = []
-        for start_id in range(min_id, max_id + 1, shard_size):
-            end_id = min(start_id + shard_size - 1, max_id)
-
-            # 构建分片条件
-            shard_conditions = conditions.copy() if conditions else {}
-            shard_conditions[id_field] = {"$between": [start_id, end_id]}
-
-            # 查询分片
-            shard_sql, shard_params = self.query_builder.build_select(
-                tablename=tablename,
-                fields=fields,
-                conditions=shard_conditions,
-                order={id_field: True}
-            )
-
-            self.logger.debug(f"查询ID范围 {start_id} 到 {end_id}")
-            shard_data = self._query_sql(shard_sql, shard_params, user_tag=f"分片查询-{start_id}到{end_id}")
-
-            # 处理分片数据
-            if process_func:
-                shard_result = process_func(shard_data)
-                if shard_result:
-                    results.append(shard_result)
-            else:
-                results.extend(shard_data)
-
-            # 记录进度
-            progress = (end_id - min_id) / (max_id - min_id) * 100 if max_id > min_id else 100
-            self.logger.info(f"分片查询进度: {progress:.1f}%")
-
-        return results
+        """分片查询（委托 :class:`MySQLDataAccess`）。"""
+        return self._data.shard_query(tablename, id_field, conditions, fields,
+                                      shard_size, process_func)
 
     def join(self, main_table: str, joins: List[Tuple[str, str, JoinType, Dict[str, str]]],
              conditions: Dict = None, fields: Dict[str, List[str]] = None,
              order: Dict[str, bool] = None, limit: int = None, offset: int = None,
              bool_dict: bool = False, **kwargs):
-        """
-        执行连接查询
-
-        Args:
-            main_table: 主表
-            joins: 连接表定义 [(表名, 别名, 连接类型, {主表字段: 连接表字段}), ...]
-            conditions: 查询条件
-            fields: 查询字段 {表别名: [字段名, ...], ...}
-            order: 排序 {字段名: 是否升序}
-            limit: 限制返回记录数
-            offset: 跳过前N条记录
-            bool_dict: 返回格式为 True 字典Dict[str, Any] False 列表List[Dict[str, Any]]
-            **kwargs: 其他参数
-
-        Returns:
-            查询结果
-        """
-        # 构建连接查询SQL
-        sql, params = self.query_builder.build_join(
-            main_table=main_table,
-            joins=joins,
-            fields=fields,
-            conditions=conditions,
-            order=order,
-            limit=limit,
-            offset=offset,
-            **kwargs
-        )
-
-        # 执行查询
-        return self._query_sql(sql, params, bool_dict=bool_dict, user_tag="连接查询")
+        """连接查询（委托 :class:`MySQLDataAccess`）。"""
+        return self._data.join(main_table, joins, conditions=conditions,
+                               fields=fields, order=order, limit=limit,
+                               offset=offset, bool_dict=bool_dict, **kwargs)
 
     def upsert(self, tablename: str, record: Dict[str, Any], unique_fields: List[str], **kwargs):
-        """
-        更新插入操作
-
-        Args:
-            tablename: 表名
-            record: 记录
-            unique_fields: 唯一标识字段
-            **kwargs: 其他参数
-
-        Returns:
-            是否成功
-        """
-        tablename = tablename or self.__selected_table
-        if not tablename:
-            raise ValueError("未指定表名")
-
-        # MySQL支持ON DUPLICATE KEY UPDATE
-        fields = list(record.keys())
-        values = list(record.values())
-
-        # 构建字段和占位符
-        fields_str = ", ".join([f"`{field}`" for field in fields])
-        placeholders = ", ".join(["%s"] * len(fields))
-
-        # 构建UPDATE部分
-        # 排除唯一字段
-        update_parts = []
-        for field in fields:
-            if field not in unique_fields:
-                update_parts.append(f"`{field}`=VALUES(`{field}`)")
-
-        # 构建SQL
-        sql = f"INSERT INTO `{tablename}` ({fields_str}) VALUES ({placeholders})"
-        if update_parts:
-            sql += f" ON DUPLICATE KEY UPDATE {', '.join(update_parts)}"
-
-        # 执行SQL
-        self._execute_sql(sql, values, user_tag=f"Upsert到表{tablename}")
-        self.logger.info(f"Upsert到表 {tablename} 成功")
-        return True
+        """更新插入（委托 :class:`MySQLDataAccess`）。"""
+        return self._data.upsert(tablename, record, unique_fields, **kwargs)
 
     def batch_insert(self, tablename: str, records: List[Dict[str, Any]],
-                     size: int = 1000, **kwargs):
-        """
-        批量插入数据
-
-        Args:
-            tablename: 表名
-            records: 记录列表
-            size: 每批数量
-            **kwargs: 其他参数
-
-        Returns:
-            插入的记录数
-        """
-        if not records:
-            return 0
-
-        tablename = tablename or self.__selected_table
-        if not tablename:
-            raise ValueError("未指定表名")
-
-        total = 0
-        for i in range(0, len(records), size):
-            batch = records[i:i + size]
-            # 构建批量插入SQL
-            sql, params = self.query_builder.build_insert(
-                tablename=tablename,
-                data=batch,
-                **kwargs
-            )
-
-            # 执行插入
-            self._execute_sql(sql, params, user_tag=f"批量插入到表{tablename}")
-            total += len(batch)
-            self.logger.info(f"批量插入到表 {tablename} 成功，本批插入 {len(batch)} 条")
-
-        return total
+                     size: int = 1000, atomic: bool = True, **kwargs):
+        """批量插入（委托 :class:`MySQLDataAccess`）。"""
+        return self._data.batch_insert(tablename, records, size=size,
+                                       atomic=atomic, **kwargs)
 
     def change_passwd(self, username: str, new_password: str, host: str = "localhost"):
-        """
-        修改密码
-
-        Args:
-            username: 用户名
-            new_password: 新密码
-            host: 用户登录主机，默认localhost
-        """
-        host = host or "localhost"
-        # 参数化查询：用户名和主机作为字符串参数，MySQL会自动添加单引号
-        sql = "ALTER USER %s@%s IDENTIFIED BY %s"
-        self._execute_sql(sql, (username, host, new_password), user_tag="修改用户密码")
-        self.logger.info("修改密码成功")
+        """修改密码（委托 :class:`MySQLMeta`）。"""
+        self._meta.change_passwd(username, new_password, host)
 
     def get_permissions(self):
-        """
-        获取当前用户权限
-
-        Returns:
-            权限信息字典
-        """
-        # SQL语句用于查询当前用户的权限
-        sql = "SHOW GRANTS FOR CURRENT_USER();"
-
-        def parse_grants(_grants):
-            """解析GRANT语句"""
-            permissions = {}
-            for grant in _grants:
-                if not grant.startswith('GRANT '):
-                    continue
-
-                # 提取权限部分和数据库名
-                grant_part = grant[6:].split(' ON ', 1)
-                if len(grant_part) != 2:
-                    continue
-
-                privs_str, db_part = grant_part[0], grant_part[1]
-                db_name = db_part.split(' TO ')[0].strip().replace('`', '')
-
-                # 处理权限字符串
-                if 'ALL PRIVILEGES' in privs_str:
-                    privs = ['ALL PRIVILEGES']
-                else:
-                    privs = [p.strip() for p in privs_str.split(',')]
-
-                # 合并到字典
-                if db_name in permissions:
-                    permissions[db_name].extend(privs)
-                else:
-                    permissions[db_name] = privs
-
-            return permissions
-
-        result = self._query_sql(sql, user_tag="获取当前用户权限")
-        print(result)
-        if not result:
-            return {}
-        # 动态获取列名：取第一行的第一个键（因为 SHOW GRANTS 只有一列）
-        # 或者查找以 "Grants for" 开头的键
-        grant_key = None
-        for key in result[0].keys():
-            if key.startswith("Grants for"):
-                grant_key = key
-                break
-        if grant_key is None:
-            grant_key = list(result[0].keys())[0]  # fallback
-        privileges = [row[grant_key] for row in result]
-        self.logger.info("查询当前用户权限成功")
-        return parse_grants(privileges)
+        """获取当前用户权限（委托 :class:`MySQLMeta`）。"""
+        return self._meta.get_permissions()
 
     def _escape_identifier(self, identifier: str) -> str:
-        """
-        转义标识符
-
-        Args:
-            identifier: 标识符
-
-        Returns:
-            转义后的标识符
-        """
-        return self.query_builder.escape_identifier(identifier)
+        """转义标识符（委托 :class:`MySQLMeta`）。"""
+        return self._meta.escape_identifier(identifier)
 
     # ------------------ SQL历史记录查询方法 ------------------
     def get_all_sql_history(self) -> List[Dict[str, Any]]:
@@ -2777,10 +1498,10 @@ class Mysqlop(SQLutilop):
         Returns:
             所有SQL历史记录的字典列表
         """
-        if not self.enable_history or not self.__history:
+        if not self._history_manager.enabled:
             return []
 
-        return [record.to_dict() for record in self.__history.get_all_records()]
+        return [record.to_dict() for record in self._history_manager.get_all_records()]
 
     def get_sql_history_statistics(self) -> Dict[str, Any]:
         """
@@ -2810,7 +1531,7 @@ class Mysqlop(SQLutilop):
         Returns:
             SQL历史记录的统计信息字典
         """
-        if not self.enable_history or not self.__history:
+        if not self._history_manager.enabled:
             return {
                 'total_records': 0,
                 'operation_stats': {},
@@ -2820,7 +1541,7 @@ class Mysqlop(SQLutilop):
                 'date_range': None
             }
 
-        return self.__history.get_statistics()
+        return self._history_manager.get_statistics()
 
     # ------------------ SQL历史记录管理方法 ------------------
     def clear_sql_history(self, keep_recent: int = 0):
@@ -2830,8 +1551,8 @@ class Mysqlop(SQLutilop):
         Args:
             keep_recent: 保留最近N条记录
         """
-        if self.enable_history and self.__history:
-            self.__history.clear_records(keep_recent)
+        if self._history_manager.enabled:
+            self._history_manager.clear_records(keep_recent)
             self.logger.info(f"已清空SQL历史记录，保留最近{keep_recent}条")
 
     def export_sql_history(self, file_path: str):
@@ -2841,10 +1562,10 @@ class Mysqlop(SQLutilop):
         Args:
             file_path: 导出文件路径
         """
-        if not self.enable_history or not self.__history:
+        if not self._history_manager.enabled:
             raise RuntimeError("SQL历史记录功能未启用")
 
-        self.__history.save_to_file(file_path)
+        self._history_manager.save_to_file(file_path)
         self.logger.info(f"SQL历史记录已导出到: {file_path}")
 
     def import_sql_history(self, file_path: str):
@@ -2854,10 +1575,10 @@ class Mysqlop(SQLutilop):
         Args:
             file_path: 导入文件路径
         """
-        if not self.enable_history or not self.__history:
+        if not self._history_manager.enabled:
             raise RuntimeError("SQL历史记录功能未启用")
 
-        self.__history.load_from_file(file_path)
+        self._history_manager.load_from_file(file_path)
         self.logger.info(f"已从文件导入SQL历史记录: {file_path}")
 
     def enable_sql_history_auto_save(self, save_path: str):
@@ -2867,76 +1588,18 @@ class Mysqlop(SQLutilop):
         Args:
             save_path: 保存文件路径
         """
-        if not self.enable_history or not self.__history:
+        if not self._history_manager.enabled:
             raise RuntimeError("SQL历史记录功能未启用")
 
-        self.__history.auto_save = True
-        self.__history.save_path = save_path
+        self._history_manager.enable_auto_save(save_path)
         self.logger.info(f"已启用SQL历史记录自动保存: {save_path}")
 
     def disable_sql_history_auto_save(self):
         """禁用SQL历史记录自动保存"""
-        if self.enable_history and self.__history:
-            self.__history.auto_save = False
+        if self._history_manager.enabled:
+            self._history_manager.disable_auto_save()
             self.logger.info("已禁用SQL历史记录自动保存")
 
     def print_sql_history(self, count: int = 10):
-        """
-        打印SQL历史记录摘要
-
-        Args:
-            count: 显示最近记录数量
-        """
-        if not self.enable_history or not self.__history:
-            print("SQL历史记录功能未启用")
-            return
-
-        # 获取所有历史记录和统计信息
-        all_history = self.get_all_sql_history()
-        stats = self.get_sql_history_statistics()
-
-        # 如果没有历史记录，打印提示信息
-        if not all_history:
-            print("\n=== SQL历史记录摘要 ===")
-            print("没有历史记录可显示")
-            print("=" * 30)
-            return
-
-        # 按执行时间排序，获取最近的记录
-        all_history.sort(key=lambda x: x['execution_time'], reverse=True)
-        recent_records = all_history[:count]
-
-        print("\n=== SQL历史记录摘要 ===")
-        print(f"总记录数: {stats['total_records']}")
-        print(f"平均执行时间: {stats['avg_duration']:.3f}秒")
-        print(f"总执行时间: {stats['total_duration']:.3f}秒")
-
-        if stats['operation_stats']:
-            print("\n操作类型统计:")
-            for op_type, op_count in stats['operation_stats'].items():
-                print(f"  {op_type}: {op_count}次")
-
-        if stats['status_stats']:
-            print("\n执行状态统计:")
-            for status, status_count in stats['status_stats'].items():
-                print(f"  {status}: {status_count}次")
-
-        print(f"\n最近{len(recent_records)}条记录:")
-        for i, record in enumerate(recent_records, 1):
-            # 解析执行时间
-            exec_time = datetime.fromisoformat(record['execution_time'])
-
-            # 确定状态图标
-            status_icon = "✓" if record['status'] == "success" else "✗"
-
-            # 获取SQL预览（截断长SQL）
-            sql_preview = record['sql']
-            if len(sql_preview) > 100:
-                sql_preview = sql_preview[:97] + "..."
-
-            # 打印记录
-            print(f"  {i}. [{exec_time.strftime('%H:%M:%S')}] {status_icon} "
-                  f"{record['operation_type']} - {sql_preview} "
-                  f"({record['duration']:.3f}s)")
-
-        print("=" * 30)
+        """打印SQL历史记录摘要"""
+        print_history_summary(self._history_manager, count)

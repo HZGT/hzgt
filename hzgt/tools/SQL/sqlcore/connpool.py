@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+"""连接池抽象接口。"""
+
 from abc import ABC, abstractmethod
 from typing import Any, TypeVar
 

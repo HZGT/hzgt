@@ -1,3 +1,8 @@
+"""系统相关工具：管理员权限判断与外部命令流式执行。
+
+``run_cmd`` 逐行 yield 输出，支持超时、stderr 单独收集与非零返回码检查。
+"""
+
 import ctypes
 import io
 import locale
@@ -6,6 +11,8 @@ import subprocess
 import sys
 import threading
 from typing import Union, List, Generator, Optional
+
+from ..exceptions import CommandError
 
 
 def is_admin() -> bool:
@@ -66,17 +73,21 @@ class _StderrCollector:
             pass
 
     def stop(self):
+        """停止收集线程并等待其退出（避免 stderr 被截断）。"""
         self._stop_event.set()
         # 关闭管道以释放线程
         if self.stderr_pipe:
             try:
                 self.stderr_pipe.close()
-            except:
+            except Exception:
                 pass
+        if self._thread.is_alive():
+            self._thread.join(timeout=1)
         if self._thread.is_alive():
             self._thread.join(timeout=1)
 
     def get_stderr(self):
+        """返回已收集的 stderr 文本（多行以 ``\\n`` 连接）。"""
         return '\n'.join(self.lines)
 
 
@@ -189,8 +200,10 @@ def run_cmd(
             cmd_str = cmd_args if isinstance(cmd_args, str) else ' '.join(cmd_args)
             stderr_msg = ''
             if stderr_collector:
+                # 先等收集线程结束，确保 stderr 完整
+                stderr_collector.stop()
                 stderr_msg = f"\nstderr:\n{stderr_collector.get_stderr()}"
-            raise Exception(f"命令执行失败，返回码 {return_code}: [{cmd_str}]\n{stderr_msg}\n")
+            raise CommandError(f"命令执行失败，返回码 {return_code}: [{cmd_str}]\n{stderr_msg}\n")
 
     except (GeneratorExit, KeyboardInterrupt):
         process.terminate()

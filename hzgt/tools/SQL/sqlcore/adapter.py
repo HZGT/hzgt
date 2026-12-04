@@ -1,3 +1,5 @@
+"""数据库适配器抽象：连接创建、执行、提交与关闭。"""
+
 from abc import ABC, abstractmethod
 from typing import Dict, Any, List, Tuple, TypeVar, Generic
 

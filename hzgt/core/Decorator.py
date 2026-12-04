@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
+"""常用装饰器：参数校验 ``vargs``、双形态 ``dual_support``、耗时统计 ``gettime``。"""
 
 import datetime
+import inspect
 from functools import wraps
 
 
@@ -24,7 +26,6 @@ def dual_support(decorator_factory):
         # 如果没有参数且第一个参数是可调用对象，则使用默认参数
         if len(args) == 1 and len(kwargs) == 0 and callable(args[0]):
             # 使用默认参数
-            import inspect
             sig = inspect.signature(decorator_factory)
             defaults = {}
             for param_name, param in sig.parameters.items():
@@ -128,16 +129,15 @@ def gettime(precision=6, date_format='%Y-%m-%d %H:%M:%S.%f'):
             __indent_logger.log(f"\n开始时间 {start_str} {module_name}.{func_name}")
             __indent_logger.inc_indent()
             try:
-                result = func(*args, **kwargs)
+                return func(*args, **kwargs)
             finally:
-                pass
-            end_time = datetime.datetime.now()
-            end_str = end_time.strftime(date_format)
-            spent_time = (end_time - start_time).total_seconds()
-            __indent_logger.dec_indent()
-            __indent_logger.log(f"结束时间 {end_str} {module_name}.{func_name} 总耗时 {spent_time:.{precision}f} s")
-
-            return result
+                # 无论成功还是抛异常，都输出结束时间并恢复缩进
+                end_time = datetime.datetime.now()
+                end_str = end_time.strftime(date_format)
+                spent_time = (end_time - start_time).total_seconds()
+                __indent_logger.dec_indent()
+                __indent_logger.log(
+                    f"结束时间 {end_str} {module_name}.{func_name} 总耗时 {spent_time:.{precision}f} s")
 
         return wrapper
 

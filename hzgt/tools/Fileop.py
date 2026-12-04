@@ -1,6 +1,13 @@
+"""简易 HTTP 文件服务（目录浏览 + 上传）。
+
+``file_server`` 返回 ``(httpd, urls)``；支持 IPv4/IPv6 双栈、HTTPS、
+上传路径限制与可选的阻塞运行。
+"""
+
 import base64
 import datetime
 import email
+import functools
 import html
 import io
 import mimetypes
@@ -17,10 +24,20 @@ from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingTCPServer, ThreadingMixIn
 
-from multipart import parse_form
-
 from .INI import readini
-from ..core.ipss import getip, get_server_urls, AddressFamily
+from ..core.log import set_log
+
+__all__ = ["file_server"]
+
+_LOGGER = None
+
+
+def _get_logger():
+    """延迟创建文件服务器日志器（避免 import 时就创建日志文件）。"""
+    global _LOGGER
+    if _LOGGER is None:
+        _LOGGER = set_log("hzgt.fileserver", fpath="logs", fname="fileserver")
+    return _LOGGER
 
 
 def _ul_li_css(_ico_base64):
@@ -178,23 +195,6 @@ def _ul_li_css(_ico_base64):
         align-items: center;
         white-space: nowrap;
         margin-left: auto;           /* 自动靠右 */
-    }}
-
-    /* 保留悬停和点击效果 */
-    li:hover {{
-        color: #ff6900;
-        background-color: #f0f000;
-        text-decoration: underline;
-        animation: li_hover_animation 1s;
-    }}
-    @keyframes li_hover_animation {{
-        from {{ background-color: #ffffff; }}
-        to {{ background-color: #f0f000; }}
-    }}
-
-    li:active {{
-        color: #0066cc;
-        background-color: #c0c0c0;
     }}
 """
 
@@ -447,38 +447,16 @@ def _list2ul_li(titlepath: str, _path: str, pathlist: list):
     </div>""", _r
 
 
+@functools.lru_cache(maxsize=1)
 def _convert_favicon_to_base64():
+    """读取 favicon.ico 并返回 base64 字符串（结果缓存，避免每次列目录都读盘）。"""
     with open(os.path.join(os.path.dirname(__file__), 'favicon.ico'), 'rb') as f:
         data = f.read()
         b64_data = base64.b64encode(data).decode('utf-8')
     return b64_data
 
 
-# 1. 定义回调类来收集解析的数据
-class _FormDataCollector:
-    def __init__(self):
-        self.values = {}
-        self.files = {}
-
-    def on_field(self, name, value):
-        # 处理普通表单字段，name 和 value 通常是 bytes 或 str
-        if isinstance(name, bytes):
-            name = name.decode('utf-8')
-        if isinstance(value, bytes):
-            value = value.decode('utf-8')
-        self.values[name] = value
-
-    def on_file(self, name, file_object):
-        # 处理文件字段，name 通常是 bytes 或 str，file_object 包含文件数据
-        if isinstance(name, bytes):
-            name = name.decode('utf-8')
-        self.files[name] = file_object
-
-    def on_end(self):
-        pass
-
-
-class __EnhancedHTTPRequestHandler(SimpleHTTPRequestHandler):
+class _EnhancedHTTPRequestHandler(SimpleHTTPRequestHandler):
     @staticmethod
     def get_default_extensions_map():
         """
@@ -491,22 +469,34 @@ class __EnhancedHTTPRequestHandler(SimpleHTTPRequestHandler):
 
         return extensions_map
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, inline=False, **kwargs):
+        self.inline = inline
         self.extensions_map = self.get_default_extensions_map()
         super().__init__(*args, **kwargs)
 
     def handle_one_request(self):
+        """处理单个 HTTP 请求，吞掉客户端提前断开与其它异常。
+
+        基类在客户端中断连接时会抛出 ``ConnectionError``；这里统一捕获并
+        置 ``close_connection=True``，避免线程里打印无意义的堆栈。
+        """
         try:
             super().handle_one_request()
         except ConnectionError:
             # 客户端提前断开连接，直接忽略，不打印任何错误
             self.close_connection = True
         except Exception as e:
-            # 其他未预期的错误可选择性记录日志（也可忽略）
+            # 其他未预期的错误记录日志，并关闭当前连接
             self.log_error("Request handling error: %s", traceback.format_exc())
             self.close_connection = True
 
     def do_POST(self):
+        """处理文件上传的 POST 请求（``multipart/form-data``）。
+
+        表单中可携带 ``filename`` 字段指定保存名；文件按 8KB 分块流式落盘，
+        最终路径必须位于共享根目录内（防路径穿越）。成功返回 200 与文件名，
+        缺少文件返回 400，其它异常返回 500。
+        """
         try:
             # ---------- 1. 检查 Content-Type ----------
             content_type = self.headers.get('Content-Type', '')
@@ -548,8 +538,17 @@ class __EnhancedHTTPRequestHandler(SimpleHTTPRequestHandler):
                 base_path = self.translate_path(current_dir)
                 os.makedirs(base_path, exist_ok=True)
 
-                # 最终完整路径
+                # 最终完整路径（限制在共享根目录内，防止路径穿越）
                 full_path = os.path.join(base_path, safe_filename)
+                try:
+                    root = os.path.realpath(self.directory)
+                    target = os.path.realpath(full_path)
+                    if os.path.commonpath([root, target]) != root:
+                        raise PermissionError(f"上传路径越界: {full_path}")
+                except ValueError as err:
+                    # Windows 下不同盘符时 commonpath 会抛 ValueError
+                    raise PermissionError(f"上传路径越界: {full_path}") from err
+
                 save_path = full_path  # 保存到外部变量，供后续使用
 
                 # 从 file_obj.file_object 读取并流式写入磁盘
@@ -563,6 +562,8 @@ class __EnhancedHTTPRequestHandler(SimpleHTTPRequestHandler):
                         f.write(chunk)
 
             # ---------- 5. 调用解析函数 ----------
+            # multipart 仅在真正处理上传时导入
+            from python_multipart import parse_form
             parse_form(self.headers, self.rfile, on_field, on_file)
 
             # ---------- 6. 检查是否成功接收到文件 ----------
@@ -579,11 +580,20 @@ class __EnhancedHTTPRequestHandler(SimpleHTTPRequestHandler):
 
         except Exception as e:
             # ---------- 8. 异常处理（避免编码错误） ----------
-            print(f"上传错误: {traceback.format_exc()}")
+            _get_logger().error(f"上传错误: {e}\n{traceback.format_exc()}")
             # 发送简单的英文错误，避免 UnicodeEncodeError
             self.send_error(500, "Internal Server Error")
 
     def send_head(self):
+        """决定 GET/HEAD 请求的响应头。
+
+        目录：补全尾部 ``/`` 或查找 index.html/index.htm，否则列出目录内容；
+        文件：以附件形式下载，同时提供 ASCII 与 ``filename*`` 两套文件名；
+        其余情况按浏览器缓存语义（If-Modified-Since）返回 304 或 404。
+
+        Returns:
+            可读取的文件对象（由基类负责发送），或 ``None``（已直接写出响应）。
+        """
         path = self.translate_path(self.path)
         # print(self.path, path)
 
@@ -615,14 +625,15 @@ class __EnhancedHTTPRequestHandler(SimpleHTTPRequestHandler):
 
                 self.send_response(200)
                 self.send_header("Content-Type", self.guess_type(path))
-                filename = os.path.basename(path)
-                # 生成兼容 ASCII 的备选文件名（移除所有非 ASCII 字符）
-                ascii_name = filename.encode('ascii', 'ignore').decode('ascii')
-                # 对原始文件名进行百分号编码，用于 filename* 参数
-                encoded_filename = urllib.parse.quote(filename, safe='')
-                # 同时设置 filename（后备）和 filename*（推荐）
-                disposition = f"attachment; filename=\"{ascii_name}\"; filename*=utf-8''{encoded_filename}"
-                self.send_header("Content-Disposition", disposition)
+                if not self.inline:
+                    filename = os.path.basename(path)
+                    # 生成兼容 ASCII 的备选文件名（移除所有非 ASCII 字符）
+                    ascii_name = filename.encode('ascii', 'ignore').decode('ascii')
+                    # 对原始文件名进行百分号编码，用于 filename* 参数
+                    encoded_filename = urllib.parse.quote(filename, safe='')
+                    # 同时设置 filename（后备）和 filename*（推荐）
+                    disposition = f"attachment; filename=\"{ascii_name}\"; filename*=utf-8''{encoded_filename}"
+                    self.send_header("Content-Disposition", disposition)
 
                 self.send_header("Content-Length", str(fs.st_size))
                 self.send_header("Last-Modified",
@@ -694,6 +705,15 @@ class __EnhancedHTTPRequestHandler(SimpleHTTPRequestHandler):
             raise
 
     def list_directory(self, path):
+        """生成目录列表 HTML 页面。
+
+        Args:
+            path: 待列出的本地目录路径。
+
+        Returns:
+            包含页面内容的 ``io.BytesIO``（UTF-8 编码），或者在目录不可读
+            时返回 ``None``（此时已发送 403/404/500 响应）。
+        """
         try:
             _list = os.listdir(path)
         except PermissionError as err:
@@ -791,7 +811,7 @@ class __EnhancedHTTPRequestHandler(SimpleHTTPRequestHandler):
         return 'application/octet-stream'
 
 
-def __fix_path(_path):
+def _fix_path(_path):
     if os.name == 'nt':  # Windows系统
         if not _path.endswith('\\'):
             _path = _path + '\\'
@@ -803,7 +823,8 @@ def __fix_path(_path):
 
 def file_server(path: str = ".", host: str = None, port: int = 5001,
                 bool_run: bool = True,
-                bool_https: bool = False, certfile="cert.pem", keyfile="privkey.pem"):
+                bool_https: bool = False, certfile="cert.pem", keyfile="privkey.pem",
+                inline: bool = False):
     """
     快速构建文件服务器，返回配置好的 HTTP 服务器实例。
 
@@ -831,13 +852,16 @@ def file_server(path: str = ".", host: str = None, port: int = 5001,
     :param bool_https: 是否启用HTTPS. 默认为False
     :param certfile: SSL证书文件路径. 默认同目录下的 cert.pem
     :param keyfile: SSL私钥文件路径. 默认同目录下的 privkey.pem
+    :param inline: 为 True 时不发送 Content-Disposition: attachment，
+                   浏览器直接渲染 HTML/CSS/JS（适合文档站点）；默认 False 下载
     :return: HTTP服务器实例, 生成的url列表
     """
-    # 确定主机地址
-    host = host or getip(-1, family=AddressFamily.IPV4, ignore_link_local=True)
+    # 确定主机地址（网络相关依赖仅在真正启动文件服务时导入）
+    from ..core.ipss import getip, get_server_urls
+    host = host or getip(-1, family="ipv4", ignore_link_local=True)
 
     port = port or 5001
-    path = __fix_path(path)
+    path = _fix_path(path)
 
     # 路径预处理：兼容Unicode路径
     try:
@@ -857,6 +881,11 @@ def file_server(path: str = ".", host: str = None, port: int = 5001,
         address_family = socket.AF_INET6 if is_ipv6_wildcard else socket.AF_INET
 
         def server_bind(self):
+            """绑定端口，并按需开启 IPv4/IPv6 双栈。
+
+            ``address_family`` 为 ``AF_INET6`` 且监听通配地址 ``::`` 时，
+            关闭 ``IPV6_V6ONLY`` 以同时接受 IPv4 连接。
+            """
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             if is_ipv6_wildcard:
                 # 启用 IPv6 双栈，允许同时处理 IPv4 连接
@@ -865,12 +894,15 @@ def file_server(path: str = ".", host: str = None, port: int = 5001,
 
     server_address = (host, port)
 
+    # 通过 directory 参数指定共享目录，不再修改进程级 cwd
+    handler = functools.partial(_EnhancedHTTPRequestHandler, directory=path, inline=inline)
+
     try:
-        httpd = DualStackServer(server_address, __EnhancedHTTPRequestHandler)
+        httpd = DualStackServer(server_address, handler)
     except Exception as e:
         if "Address family not supported" in str(e) and is_ipv6_wildcard:
             # IPv6 不可用时回退到 IPv4
-            httpd = ThreadingTCPServer(server_address, __EnhancedHTTPRequestHandler)
+            httpd = ThreadingTCPServer(server_address, handler)
         else:
             raise e from None
 
@@ -885,18 +917,18 @@ def file_server(path: str = ".", host: str = None, port: int = 5001,
         except Exception as e:
             raise RuntimeError(f"无法启用 HTTPS，请检查证书文件：{e}") from e
 
-    os.chdir(path)  # 设置工作目录作为共享目录路径
     httpd.max_buffer_size = 1024 * 1024 * 100  # 100MB 缓冲区
 
-    # 生成并打印可访问的 URL 列表
+    # 生成并记录可访问的 URL 列表（输出走 logger，不直接 print）
     urls = get_server_urls(host=host, port=port, protocol=protocol, include_ipv4=True)
 
+    logger = _get_logger()
     if urls:
-        print(f"{protocol.upper()} 服务可通过以下地址访问：")
+        logger.info(f"{protocol.upper()} 服务可通过以下地址访问：")
         for url in urls:
-            print(f"  {url}")
+            logger.info(f"  {url}")
     else:
-        print("未找到可访问的地址，请检查网络配置。")
+        logger.info("未找到可访问的地址，请检查网络配置。")
 
     if bool_run:
 

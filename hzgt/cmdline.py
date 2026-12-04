@@ -1,9 +1,37 @@
+"""hzgt 命令行入口。
+
+提供 ``ftps``（FTP 服务）、``fs``（文件服务）、``docs``（本地文档服务）、
+``ips``（网卡地址）、``demos``（示例程序）与 ``install``（安装可选依赖）等子命令。
+``__losf`` 是 click group 入口名，``setup.py`` 的 console_scripts 依赖该名称。
+"""
+
+import importlib.util
 import json
+import os
+import subprocess
+import sys
+import threading
 import typing
+import webbrowser
+from pathlib import Path
 
 import click
 import click.formatting
-from tabulate import tabulate
+
+# click 内部模块（click>=8 暴露），模块加载时一次性解析，不再函数内懒加载。
+try:
+    from click._compat import term_len
+    from click._textwrap import TextWrapper
+except ImportError:  # click < 8 不提供这些内部模块
+    term_len = None
+    TextWrapper = None
+
+from .__version import __version__ as hzgt_version
+from .__version._extras import EXTRAS
+from .core import TerminalCanvas
+from .tools import Ftpserver, file_server
+from .core.ipss import getip
+from .core.CONST import CURRENT_USERNAME
 
 
 def __wrap_text(
@@ -31,9 +59,6 @@ def __wrap_text(
     :param preserve_paragraphs: if this flag is set then the wrapping will
                                 intelligently handle paragraphs.
     """
-    from click._compat import term_len
-    from click._textwrap import TextWrapper
-
     text = text.expandtabs()
     wrapper = TextWrapper(
         width,
@@ -79,18 +104,26 @@ def __wrap_text(
     return "\n".join(rv)
 
 
-click.formatting.wrap_text = __wrap_text
+def _patch_click_wrap_text() -> None:
+    """仅为兼容的 click 版本替换 ``click.formatting.wrap_text``。
+
+    - 只修改这一个属性，不影响 click 的其它行为；
+    - 内部依赖 ``click._textwrap`` 的 TextWrapper，若版本不兼容则直接跳过。
+    """
+    if TextWrapper is None:
+        return
+    try:
+        major = int(click.__version__.split('.')[0])
+    except (ValueError, AttributeError):
+        return
+    if major < 8:
+        return
+    click.formatting.wrap_text = __wrap_text
+
+
+_patch_click_wrap_text()
 
 # ================================================== 重写 wrap_text 函数 =================================================
-
-# -*- coding: utf-8 -*-
-
-import os
-
-from .__version import __version__ as hzgt_version
-from .tools import Ftpserver, file_server
-from .core.ipss import getip, AddressFamily
-from .core.CONST import CURRENT_USERNAME
 
 __HELP_CTRL_SET_DICT = {'help_option_names': ['-h', '--help']}  # 让 -h 与 --help 功能一样
 
@@ -107,6 +140,16 @@ def print_version(ctx, param, value):
     ctx.exit()  # 显示版本后退出
 
 
+def _resolve_res(res):
+    """把 ``hzgt ips`` 的索引写法解析成实际 IP，其余值原样返回。"""
+    tempips = getip()
+    if isinstance(res, str) and res.lstrip('-').isdigit():
+        index = int(res)
+        if str(index) == res and -len(tempips) <= index < len(tempips):
+            return tempips[index]
+    return res
+
+
 @click.group(context_settings=__HELP_CTRL_SET_DICT)
 @click.option('-v', '--version',
               is_flag=True,
@@ -115,7 +158,19 @@ def print_version(ctx, param, value):
               is_eager=True,  # 确保优先处理
               help='显示版本信息')
 def __losf():
-    """HZGT 工具箱"""
+    """HZGT 工具箱。
+
+    \b
+    常用命令:
+      hzgt ips                    查看本机网络接口地址
+      hzgt fs [目录]              启动静态文件服务
+      hzgt docs                   启动本地文档服务器
+      hzgt ftps [目录]            启动 FTP 服务
+      hzgt demos                  运行示例程序
+      hzgt install <extra>        安装可选依赖（mysql / pg / pg2 / mqtt / ftp / all）
+
+    使用 hzgt <命令> -h 查看子命令的完整参数说明。
+    """
     pass
 
 
@@ -123,60 +178,37 @@ def __losf():
 # hzgt ftps
 # =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
 @click.command(context_settings=__HELP_CTRL_SET_DICT, epilog="")  # epilog 末尾额外信息
-@click.argument('directory', default=os.getcwd(), type=click.STRING)
-@click.option("-r", "--res", default=getip(-1, family=AddressFamily.IPV4), type=click.STRING, help="选填- IP地址",
+@click.argument('directory', default=lambda: os.getcwd(), type=click.STRING)
+@click.option("-r", "--res", default=lambda: getip(-1, family="ipv4"), type=click.STRING,
+              help="监听地址：可填 IP，或 hzgt ips 的索引（负数用 -- -1）", show_default="自动选择")
+@click.option("-p", "--port", default=5001, type=click.INT, help="监听端口", show_default=True)
+@click.option("-pe", "--perm", default="elradfmwMT", type=click.STRING, help="权限串，见下方说明",
               show_default=True)
-@click.option("-p", "--port", default=5001, type=click.INT, help="选填- 端口", show_default=True)
-@click.option("-pe", "--perm", default="elradfmwMT", type=click.STRING, help="选填- 权限", show_default=True)
-@click.option("-u", "--user", default=CURRENT_USERNAME, type=click.STRING, help="选填- 用户名", show_default=True)
-@click.option("-pw", "--password", default=CURRENT_USERNAME, type=click.STRING, help="选填- 密码", show_default=True)
-@click.option("-rl", "--read-limit", default=20, type=click.INT, help="选填- 读取限制(单位 MB/s)", show_default=True)
-@click.option("-wl", "--write-limit", default=20, type=click.INT, help="选填- 写入限制(单位 MB/s)", show_default=True)
+@click.option("-u", "--user", default=CURRENT_USERNAME, type=click.STRING, help="登录用户名",
+              show_default=True)
+@click.option("-pw", "--password", default=CURRENT_USERNAME, type=click.STRING, help="登录密码",
+              show_default=True)
+@click.option("-rl", "--read-limit", default=20, type=click.INT, help="读取限速（MB/s）",
+              show_default=True)
+@click.option("-wl", "--write-limit", default=20, type=click.INT, help="写入限速（MB/s）",
+              show_default=True)
 def ftps(directory, res, port, perm, user, password, read_limit, write_limit):
-    """
-    FTP服务器端模块
+    """启动 FTP 服务端。
 
-    perm:
+    \b
+    示例:
+      hzgt ftps ./share                       # 当前目录，端口 5001
+      hzgt ftps ./share -p 2121 -u demo -pw demo
+      hzgt ftps ./share -r 0                  # 绑定 hzgt ips 的第 0 个地址
 
-        + 读取权限
+    \b
+    权限串 perm 的每一位:
+      e  切换目录    l  列出文件    r  下载
+      a  追加写入    d  删除        f  重命名
+      m  创建目录    w  上传        M  修改权限
+      T  修改时间
 
-            * "e" | 更改目录
-
-            * "l" | 列表文件
-
-            * "r" | 从服务器检索文件
-
-        + 写入权限
-
-            * "a" | 将数据追加到现有文件
-
-            * "d" | 删除文件或目录
-
-            * "f" | 重命名文件或目录
-
-            * "m" | 创建目录
-
-            * "w" | 将文件存储到服务器
-
-            * "M" | 更改 文件模式 / 权限
-
-            * "T" | 更改文件修改时间
-
-    :param directory: FTP主目录
-
-    :param res: IP地址 默认 局域网地址
-
-    :param port: 端口 默认 5001
-
-    :param perm: 权限 默认 "elradfmwMT"
-
-    :param user: 用户名 默认计算机名
-
-    :param password: 密码 默认计算机名
-
-    :param read_limit: 读取速度限制 默认 20 (单位 MB/s)
-
-    :param write_limit: 写入速度限制 默认 20 (单位 MB/s)
+    默认用户名/密码为当前计算机用户名，仅建议在内网临时使用。
     """
     click.echo(f"工作目录: {directory}\n")
     fs = Ftpserver()
@@ -188,27 +220,67 @@ def ftps(directory, res, port, perm, user, password, read_limit, write_limit):
 # hzgt fs
 # =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
 @click.command(context_settings=__HELP_CTRL_SET_DICT, epilog="")
-@click.argument('directory', default=os.getcwd(), type=click.STRING, required=False)
-@click.option("-r", "--res", default=getip(-1, family=AddressFamily.IPV4), type=click.STRING,
-              help="选填- IP地址 或者在 `hzgt ips` 命令长度之间(如需输入负数, 使用`-- -3`的方式)", show_default=True)
-@click.option("-p", "--port", default=9090, type=click.INT, help="选填- 端口", show_default=True)
+@click.argument('directory', default=lambda: os.getcwd(), type=click.STRING, required=False)
+@click.option("-r", "--res", default=lambda: getip(-1, family="ipv4"), type=click.STRING,
+              help="监听地址：可填 IP，或 hzgt ips 的索引（负数用 -- -3）", show_default="自动选择")
+@click.option("-p", "--port", default=9090, type=click.INT, help="监听端口", show_default=True)
 def fs(directory, res, port):
+    """启动静态文件服务器。
+
+    \b
+    示例:
+      hzgt fs                        # 当前目录，端口 9090
+      hzgt fs ./share -p 8000
+      hzgt fs ./share -r 0           # 绑定 hzgt ips 的第 0 个地址
+
+    启动后浏览器打开输出的 URL 即可浏览与下载，页面同时支持上传文件。
     """
-    HZGT 文件服务器
-
-    :param directory: 目录 默认当前目录
-
-    :param res: 选填- IP地址 或者在 `hzgt ips` 命令长度之间
-
-    :param port: 选填- 端口
-    """
-    tempips = getip()
-    if res in [f"{i}" for i in range(-len(tempips), len(tempips))]:
-        res = tempips[int(res)]
-
+    res = _resolve_res(res)
     httpserver, server_urls = file_server(directory, res, port, bool_run=False)  # 在当前目录创建服务器（不启动）
     for url in server_urls:
         click.echo(url)
+    httpserver.serve_forever()
+
+
+# =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+# hzgt docs
+# =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+@click.command(context_settings=__HELP_CTRL_SET_DICT, epilog="")
+@click.option("-r", "--res", default=lambda: getip(-1, family="ipv4"), type=click.STRING,
+              help="监听地址：可填 IP，或 hzgt ips 的索引（负数用 -- -3）", show_default="自动选择")
+@click.option("-p", "--port", default=9091, type=click.INT, help="监听端口", show_default=True)
+@click.option("--open/--no-open", "open_browser", default=True,
+              help="启动后自动用浏览器打开文档首页")
+def docs(res, port, open_browser):
+    """启动 hzgt 本地文档服务器（服务已生成的 HTML 站点）。
+
+    \b
+    示例:
+      hzgt docs                 # 端口 9091，并自动打开 index.html
+      hzgt docs -p 8000
+      hzgt docs --no-open
+      hzgt docs -r 0            # 绑定 hzgt ips 的第 0 个地址
+
+    直接服务包内自带的 hzgt/docs/site，不扫描其它路径。
+    """
+    docs_dir = Path(__file__).resolve().parent / "docs" / "site"
+    if not (docs_dir / "index.html").is_file():
+        click.echo("未找到包内文档：hzgt/docs/site/index.html。", err=True)
+        click.echo("请先执行 build.bat 同步 docs 后再试。", err=True)
+        raise SystemExit(1)
+
+    res = _resolve_res(res)
+    try:
+        httpserver, server_urls = file_server(str(docs_dir), res, port, bool_run=False, inline=True)
+    except OSError as exc:
+        raise click.ClickException(f"无法启动文档服务器: {exc}")
+
+    click.echo(f"文档目录: {docs_dir}")
+    for url in server_urls:
+        click.echo(url)
+    if open_browser and server_urls:
+        page_url = server_urls[0].rstrip("/") + "/index.html"
+        threading.Timer(0.5, webbrowser.open, args=(page_url,)).start()
     httpserver.serve_forever()
 
 
@@ -277,17 +349,8 @@ def ips(index, details, family, no_mac, table, j):
     if table:
         details = True  # 表格模式自动启用详细信息
 
-    # 将 family 字符串转换为枚举或 None
-    if family == 'all':
-        family_param = None
-    else:
-        # 映射到 AddressFamily 枚举
-        family_map = {
-            'ipv4': AddressFamily.IPV4,
-            'ipv6': AddressFamily.IPV6,
-            'mac': AddressFamily.MAC
-        }
-        family_param = family_map[family]
+    # click 已限定取值，all 表示不过滤
+    family_param = None if family == 'all' else family
 
     # 调用 getip（始终不过滤环回和链路本地地址）
     result = getip(
@@ -377,22 +440,6 @@ def _format_interface_list(interfaces, table, index):
     return "\n".join(output)
 
 
-def _create_interface_table(interfaces):
-    """创建表格输出"""
-    table_data = []
-
-    for interface in interfaces:
-        row = {
-            'Interface Name': interface['name'],
-            'ipv4': _format_value(interface.get('ipv4')),
-            'ipv6': _format_value(interface.get('ipv6')),
-            'mac': _format_value(interface.get('mac'))
-        }
-        table_data.append(row)
-
-    return tabulate(table_data, headers='keys', tablefmt='grid')
-
-
 def _format_value(addr_list):
     """格式化地址列表（用于表格显示）"""
     if not addr_list:
@@ -402,10 +449,164 @@ def _format_value(addr_list):
     return '\n'.join(addresses)
 
 
+def _display_width(text):
+    """终端显示宽度（CJK 宽字符计 2，ANSI 转义计 0），复用 TerminalCanvas 的实现。"""
+    return TerminalCanvas.display_width(text)
+
+
+def _pad_cell(line, width):
+    """将单行补空格到指定显示宽度（纯文本，不附加 ANSI 重置）。"""
+    pad = width - _display_width(line)
+    if pad > 0:
+        return line + " " * pad
+    return line
+
+
+def _render_grid_table(headers, rows):
+    """渲染纯文本 grid 表格，支持单元格内换行与 CJK 宽度对齐。
+
+    不依赖 tabulate：列宽按各列最大显示宽度计算，多行单元格按行展开，
+    保证 ``hzgt ips -t`` 在终端与重定向/管道（非 TTY）下都能得到可读输出。
+    """
+    cols = len(headers)
+    rows = [[("" if c is None else str(c)) for c in row] for row in rows]
+
+    # 每列宽度 = max(表头宽度, 该列所有单元格各行的显示宽度)
+    widths = [_display_width(h) for h in headers]
+    for row in rows:
+        for ci, cell in enumerate(row):
+            for sub in cell.split("\n"):
+                w = _display_width(sub)
+                if w > widths[ci]:
+                    widths[ci] = w
+
+    def _border(left, mid, right):
+        return left + mid.join("─" * w for w in widths) + right
+
+    def _render_row(cells):
+        sub_lines = [c.split("\n") for c in cells]
+        height = max((len(s) for s in sub_lines), default=1)
+        out = []
+        for r in range(height):
+            parts = []
+            for ci in range(cols):
+                line = sub_lines[ci][r] if r < len(sub_lines[ci]) else ""
+                parts.append(_pad_cell(line, widths[ci]))
+            out.append("│" + "│".join(parts) + "│")
+        return "\n".join(out)
+
+    lines = [_border("┌", "┬", "┐")]
+    lines.append(_render_row(headers))
+    lines.append(_border("├", "┼", "┤"))
+    for i, row in enumerate(rows):
+        lines.append(_render_row(row))
+        # 每个数据行之间加分隔线，最后一行后留给底边框
+        if i < len(rows) - 1:
+            lines.append(_border("├", "┼", "┤"))
+    lines.append(_border("└", "┴", "┘"))
+    return "\n".join(lines)
+
+
+def _create_interface_table(interfaces):
+    """创建纯文本 grid 表格输出（不依赖 tabulate）。"""
+    headers = ["Interface Name", "ipv4", "ipv6", "mac"]
+    rows = []
+    for interface in interfaces:
+        rows.append([
+            interface['name'],
+            _format_value(interface.get('ipv4')),
+            _format_value(interface.get('ipv6')),
+            _format_value(interface.get('mac')),
+        ])
+    return _render_grid_table(headers, rows)
+
+
 # =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+# =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+# hzgt demos
+# =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+@click.command(
+    context_settings={
+        'help_option_names': ['-h', '--help'],
+        'ignore_unknown_options': True,  # 未知选项原样转给具体 demo
+    },
+    epilog="",
+)
+@click.argument('name', required=False)
+@click.argument('args', nargs=-1, type=click.UNPROCESSED)
+def demos(name, args):
+    """运行示例程序。
+
+    \b
+    hzgt demos                      列出可用 demo
+    hzgt demos terminal             终端面板演示（Ctrl+C 退出）
+    hzgt demos terminal --diagnose  只看终端环境诊断
+
+    新增 demo 只需在 hzgt/demos/ 下添加模块并定义 run(argv)，无需注册。
+    """
+    from .demos import available_demos
+
+    names = available_demos()
+    if not name:
+        click.echo("可用 demo：")
+        for item in names:
+            click.echo(f"  {item}")
+        return
+
+    if name not in names:
+        raise click.ClickException(f"未知 demo: {name}；可用: {', '.join(names)}")
+
+    from importlib import import_module
+    module = import_module(f".demos.{name}", __package__)
+    entry = getattr(module, "run", None)
+    if not callable(entry):
+        raise click.ClickException(f"demo {name!r} 未定义 run(argv) 入口")
+    entry(list(args))
+
+
+# =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+# hzgt install
+# =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+@click.command(context_settings=__HELP_CTRL_SET_DICT, epilog="")
+@click.argument('extra', type=click.Choice(list(EXTRAS)), required=False)
+@click.option('-n', '--dry-run', is_flag=True, help='只显示安装命令，不实际执行')
+def install(extra, dry_run):
+    """把可选能力安装到当前 Python 环境。
+
+    \b
+    EXTRA 可选：mysql / pg / pg2 / mqtt / ftp / all
+    hzgt install mysql          安装 MySQL 驱动
+    hzgt install all --dry-run  只查看会安装哪些包
+    """
+    if not extra:
+        click.echo("可用 EXTRA：")
+        for key, packages in EXTRAS.items():
+            click.echo(f"  {key:<11} {' '.join(packages)}")
+        return
+
+    packages = EXTRAS[extra]
+    cmd = [sys.executable, '-m', 'pip', 'install', *packages]
+    click.echo(f"当前环境: {sys.executable}")
+    click.echo("将要安装: " + " ".join(packages))
+    click.echo("执行命令: " + " ".join(cmd))
+    if dry_run:
+        return
+
+    if importlib.util.find_spec('pip') is None:
+        raise click.ClickException("当前环境没有 pip，无法安装依赖")
+
+    completed = subprocess.run(cmd)
+    if completed.returncode != 0:
+        raise click.ClickException(f"安装失败，pip 退出码 {completed.returncode}")
+    click.echo("安装完成。")
+
+
 __losf.add_command(ftps)
 __losf.add_command(fs)
+__losf.add_command(docs)
 __losf.add_command(ips)
+__losf.add_command(demos)
+__losf.add_command(install)
 
 if __name__ == "__main__":
     __losf()

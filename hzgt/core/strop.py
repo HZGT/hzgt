@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+"""字符串辅助：变量打印 ``pic`` 与 ANSI 彩色输出 ``restrop``。"""
 
 from .CONST import STYLE
 from .Decorator import vargs
@@ -103,7 +104,8 @@ def __is_valid_rgb_tuple(t):
 
 @vargs({"m": set(STYLE["mode"].keys()), "f": set(STYLE["fore"].keys()), "b": set(STYLE["back"].keys())})
 def restrop(text, m: int = 0, f: int = 1, b: int = 0,
-            frgb: tuple[int, int, int] = None, brgb: tuple[int, int, int] = None):
+            frgb: tuple[int, int, int] = None, brgb: tuple[int, int, int] = None,
+            bool_autoreset: bool = True):
     """
     返回 颜色配置后的字符串.
 
@@ -141,35 +143,34 @@ def restrop(text, m: int = 0, f: int = 1, b: int = 0,
     :param b: back 背景颜色
     :param frgb: RGB颜色数组, 用于RGB字体颜色显示, 如果frgb有值, 则优先使用frgb
     :param brgb: RGB颜色数组, 用于RGB字体颜色显示, 如果brgb有值, 则优先使用brgb
+    :param bool_autoreset: 是否在末尾自动追加 reset（\\033[0m）。
+        默认 True，保持历史行为——返回值自带收尾，不会把颜色泄漏到后续文本；
+        设为 False 时不追加 reset，用于「行内多段拼接、由外层统一收尾」的场景，
+        此时调用方需自行在合适位置补 reset（可再套一次 restrop，
+        或手动追加转义重置序列 ``\\033[0m``）。
     :return: str 颜色配置后的字符串
 
     """
-    try:
-        # 处理模式
-        str_mode = f"{STYLE['mode'][m]}" if STYLE['mode'].get(m) else ''
+    # 处理模式
+    str_mode = f"{STYLE['mode'][m]}" if STYLE['mode'].get(m) else ''
 
-        # 处理前景色：优先使用 frgb
-        if frgb is not None:
-            if not __is_valid_rgb_tuple(frgb):
-                raise ValueError(f"`frgb={frgb}` 颜色参数无效")
-            str_fore = f'38;2;{frgb[0]};{frgb[1]};{frgb[2]}'
-        else:
-            # 使用预设前景色
-            str_fore = f"{STYLE['fore'][f]}" if STYLE['fore'].get(f) else ''
+    # 处理前景色：优先使用 frgb
+    if frgb is not None:
+        if not __is_valid_rgb_tuple(frgb):
+            raise ValueError(f"`frgb={frgb}` 颜色参数无效")
+        str_fore = f'38;2;{frgb[0]};{frgb[1]};{frgb[2]}'
+    else:
+        # 使用预设前景色
+        str_fore = f"{STYLE['fore'][f]}" if STYLE['fore'].get(f) else ''
 
-        # 处理背景色：优先使用 brgb
-        if brgb is not None:
-            if not __is_valid_rgb_tuple(brgb):
-                raise ValueError(f"`brgb={brgb}` 颜色参数无效")
-            str_back = f'48;2;{brgb[0]};{brgb[1]};{brgb[2]}'
-        else:
-            # 使用预设背景色
-            str_back = f"{STYLE['back'][b]}" if STYLE['back'].get(b) else ''
-
-    except ValueError as err:
-        raise ValueError(err) from None
-    except Exception as err:
-        raise RuntimeError(f"配置颜色时出错: {err}") from None
+    # 处理背景色：优先使用 brgb
+    if brgb is not None:
+        if not __is_valid_rgb_tuple(brgb):
+            raise ValueError(f"`brgb={brgb}` 颜色参数无效")
+        str_back = f'48;2;{brgb[0]};{brgb[1]};{brgb[2]}'
+    else:
+        # 使用预设背景色
+        str_back = f"{STYLE['back'][b]}" if STYLE['back'].get(b) else ''
 
     # 组装样式
     style_parts = [s for s in [str_mode, str_fore, str_back] if s]
@@ -177,6 +178,7 @@ def restrop(text, m: int = 0, f: int = 1, b: int = 0,
 
     # 创建 ANSI 转义序列
     start_seq = f'\033[{style_code}m' if style_code else ''
-    end_seq = f'\033[{STYLE["end"][0]}m' if start_seq else ''
+    # bool_autoreset=False 时不追加末尾 reset，便于行内多段拼接后由外层统一收尾
+    end_seq = f'\033[{STYLE["end"][0]}m' if (start_seq and bool_autoreset) else ''
 
     return f'{start_seq}{text}{end_seq}'

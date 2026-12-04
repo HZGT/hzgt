@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
+"""文件大小、路径与文件名处理工具。"""
 
 import os
 
+import urllib.parse
 import urllib.request
 from typing import Optional, Union, Tuple
 
@@ -75,7 +77,11 @@ def getfsize(filepath: str, timeout: int = 5) -> Tuple[Union[int, float], str, i
         except Exception as e:
             raise ValueError(f"无法获取本地路径大小: {e}") from e
 
-    # URL处理
+    # URL处理（仅对明确的 URL scheme 发起网络请求）
+    scheme = urllib.parse.urlparse(filepath).scheme.lower()
+    if scheme not in ("http", "https", "ftp", "file"):
+        raise ValueError(f"路径不存在或不是有效 URL: {filepath}")
+
     with urllib.request.urlopen(filepath, timeout=timeout) as resp:
         # 某些服务器可能不返回 Content-Length
         content_length = resp.headers.get("Content-Length")
@@ -89,29 +95,35 @@ def ensure_file(file_path: str) -> None:
     """
     确保文件及其目录存在。如果目录不存在则创建，如果文件不存在则创建空文件。
 
+    只判断路径是否为目录，其余交给 open 创建，避免 exists 与创建之间的竞态。
     如果指定路径已存在且为目录，则抛出 FileExistsError。
     如果文件已存在且为普通文件，则不做任何修改。
 
     :param file_path: 文件路径
-    :raises FileExistsError: 如果路径存在且为目录
+    :raises FileExistsError: 如果路径存在且是目录
     :raises OSError: 目录创建失败或文件创建失败
     """
     normalized_path = os.path.normpath(file_path)
     dir_path = os.path.dirname(normalized_path)
 
-    # 检查路径是否已存在且为目录
-    if os.path.exists(normalized_path):
-        if os.path.isdir(normalized_path):
-            raise FileExistsError(f"路径已存在且为目录: {normalized_path}")
-        # 是文件，已存在，直接返回
-        return
-
-    # 创建目录
     if dir_path:
-        os.makedirs(dir_path, exist_ok=True)
+        try:
+            os.makedirs(dir_path, exist_ok=True)
+        except (FileExistsError, NotADirectoryError) as exc:
+            raise OSError(f"无法创建目录（上级路径不是目录）: {dir_path}") from exc
 
-    # 创建空文件
-    open(normalized_path, 'a').close()
+    if os.path.isdir(normalized_path):
+        raise FileExistsError(f"路径已存在且为目录: {normalized_path}")
+
+    try:
+        # 'a' 模式在文件不存在时创建，已存在时不截断
+        with open(normalized_path, 'a'):
+            pass
+    except (IsADirectoryError, PermissionError) as exc:
+        # Windows 打开目录会抛 PermissionError，这里统一翻译成 FileExistsError
+        if os.path.isdir(normalized_path):
+            raise FileExistsError(f"路径已存在且为目录: {normalized_path}") from exc
+        raise
 
 
 def ensure_suffix(
@@ -130,6 +142,9 @@ def ensure_suffix(
     :param suffix: 期望的文件后缀（会自动确保以点开头）
     :return: 处理后的文件名
     """
+    if not fname and not name:
+        raise ValueError("name 或者 fname 参数不可均为空")
+
     # 确保 suffix 以点开头
     if not suffix.startswith("."):
         suffix = f".{suffix.lstrip('.')}"
@@ -160,7 +175,8 @@ def _char_width(char: str) -> int:
     if ea in ('F', 'W'):  # Fullwidth, Wide
         return 2
     if ea == 'A':  # Ambiguous
-        # 在中文环境下通常视为2
+        # 说明：本实现统一按半角(宽度1)处理，与下方 Na/H/N 一致。
+        # 若需要中文环境下按全角(宽度2)处理，应改为可配置项（属行为变化）。
         return 1
     # 其他：Na, H, N 都视为半角
     return 1

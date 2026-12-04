@@ -1,40 +1,50 @@
 # -*- coding: utf-8 -*-
+"""函数 / 类注册器。
 
-from ..core.strop import restrop
+两者都是只读映射（``collections.abc.Mapping``），不再是 ``dict`` 子类：
+外部仍可按键取值、遍历 keys/values/items，但无法再通过 ``reg[k] = v`` 直接写入，
+必须走 ``register``，避免绕过校验。
+"""
+import logging
+from collections.abc import Mapping
 
 
-class Func_Register(dict):
-    """
-    函数注册器
-    """
+_LOGGER = logging.getLogger("hzgt.register")
+
+
+class Func_Register(Mapping):
+    """函数注册器（只读映射）。"""
 
     def __init__(self, *args, **kwargs):
-        super(Func_Register, self).__init__(*args, **kwargs)
         self._dict = {}
+        if args:
+            self._dict.update(dict(*args))
+        if kwargs:
+            self._dict.update(kwargs)
 
     def __call__(self, target):
         return self.register(target)
 
     def register(self, target):
         """
-        将函数添加至注册器中
+        将函数添加至注册器中。
 
-        :param target: 函数名
-        :return:
+        :param target: 可调用对象，或字符串形式的注册名
+        :return: 注册后的可调用对象（可直接用作装饰器）
         """
 
         def add_item(key, value):
             if not callable(value):
-                raise ValueError(f'{restrop("Error:")} {value} 必须是可调用的!')
+                raise ValueError(f'Error: {value} 必须是可调用的!')
             if key in self._dict:
-                print(f'{restrop("Warning:", f=3)} {value.__name__} 已存在，将被覆盖!')
+                _LOGGER.warning(f'{value.__name__} 已存在，将被覆盖!')
             self[key] = value
             return value
 
-        if callable(target):  # 传入的target可调用 --> 没有给注册名 --> 传入的函数名或类名作为注册名
+        if callable(target):  # 没有给注册名，用函数/类名作为注册名
             return add_item(target.__name__, target)
-        else:  # 不可调用 --> 传入了注册名 --> 作为可调用对象的注册名
-            return lambda x: add_item(target, x)
+        # 传入了注册名
+        return lambda x: add_item(target, x)
 
     def __setitem__(self, key, value):
         self._dict[key] = value
@@ -45,39 +55,37 @@ class Func_Register(dict):
     def __contains__(self, key):
         return key in self._dict
 
+    def __iter__(self):
+        return iter(self._dict)
+
+    def __len__(self):
+        return len(self._dict)
+
     def __str__(self):
         return str(self._dict)
 
     def keys(self):
-        """
-
-        :return:
-        """
+        """返回所有已注册名称的视图。"""
         return self._dict.keys()
 
     def values(self):
-        """
-
-        :return:
-        """
+        """返回所有已注册可调用对象的视图。"""
         return self._dict.values()
 
     def items(self):
-        """
-
-        :return:
-        """
+        """返回 ``(名称, 可调用对象)`` 对的视图。"""
         return self._dict.items()
 
 
-class Class_Register(dict):
-    """
-    类注册器
-    """
+class Class_Register(Mapping):
+    """类注册器（只读映射）。"""
 
-    def __init__(self, registry_name, *args, **kwargs):
-        super(Class_Register, self).__init__(*args, **kwargs)
+    def __init__(self, registry_name: str, *args, **kwargs):
         self._dict = {}
+        if args:
+            self._dict.update(dict(*args))
+        if kwargs:
+            self._dict.update(kwargs)
         self._name = registry_name
 
     def __setitem__(self, key, value):
@@ -86,17 +94,14 @@ class Class_Register(dict):
         if key is None:
             key = value.__name__
         if key in self._dict:
-            print("键 %s 已经在注册器中 -> %s." % (key, self._name))
+            _LOGGER.warning(f"键 {key} 已经在注册器 {self._name} 中，将被覆盖")
         self._dict[key] = value
 
     def __call__(self, target):
         return self.register(target)
 
     def register(self, target):
-        """
-        :param target:
-        :return:
-        """
+        """注册可调用对象，支持 ``@reg`` 与 ``@reg("alias")`` 两种写法。"""
 
         def add(key, value):
             self[key] = value
@@ -104,7 +109,7 @@ class Class_Register(dict):
 
         if callable(target):
             # @reg.register
-            return add(None, target)
+            return add(target.__name__, target)
         # @reg.register('alias')
         return lambda x: add(target, x)
 
@@ -114,16 +119,20 @@ class Class_Register(dict):
     def __contains__(self, key):
         return key in self._dict
 
-    def keys(self):
-        """
+    def __iter__(self):
+        return iter(self._dict)
 
-        :return:
-        """
+    def __len__(self):
+        return len(self._dict)
+
+    def keys(self):
+        """返回所有已注册名称的视图。"""
         return self._dict.keys()
 
-    def items(self):
-        """
+    def values(self):
+        """返回所有已注册可调用对象的视图。"""
+        return self._dict.values()
 
-        :return:
-        """
+    def items(self):
+        """返回 ``(名称, 可调用对象)`` 对的视图。"""
         return self._dict.items()

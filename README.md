@@ -91,22 +91,22 @@ mysql = Mysqlop(host=cfg.MYSQL_HOST, port=cfg.MYSQL_PORT,
 
 ## 主要类
 
-完整文档见 [docs/hzgt](docs/hzgt/README.md)。
+完整文档见 [hzgt/docs/hzgt](hzgt/docs/hzgt/README.md)。
 
 | 类 | 说明 | 文档 |
 |---|---|---|
-| `Mysqlop` | MySQL 连接与操作。支持连接、建库/建表、增删改查、批量、事务、分页、分片、join、元数据与 SQL 历史。 | [MYSQL.md](docs/hzgt/tools/SQL/MYSQL.md) |
-| `SQLiteop` | SQLite 操作。支持建表、增删改查、批量、join、WAL、导入导出、备份与脚本执行。 | [SQLITE.md](docs/hzgt/tools/SQL/SQLITE.md) |
-| `Pgop` | PostgreSQL 操作。接口与 `Mysqlop` 接近，支持 schema、事务、批量、join、元数据与历史。 | [POSTGRES.md](docs/hzgt/tools/SQL/POSTGRES.md) |
-| `Mqttop` | MQTT 客户端。支持连接、发布、订阅、取消订阅、缓存读取、遗嘱消息与字典式 `apply`。 | [MQTT.md](docs/hzgt/tools/MQTT.md) |
-| `MqttMessage` | MQTT 消息对象。可索引、迭代或解包为 `(topic, payload, qos, retain, properties, timestamp)`。 | [MQTT.md](docs/hzgt/tools/MQTT.md) |
-| `Ftpserver` | FTP 服务端。支持用户配置、权限、限速、被动端口、日志与后台运行。 | [FTP.md](docs/hzgt/tools/FTP.md) |
-| `Ftpclient` | FTP 客户端。支持上传、下载、目录操作、批量传输与连接维护。 | [FTP.md](docs/hzgt/tools/FTP.md) |
-| `Smtpop` | SMTP 邮件。支持收件人、抄送、附件、HTML 正文与登录发送。 | [SMTP.md](docs/hzgt/tools/SMTP.md) |
-| `AutoConfig` | 基于类型注解读取环境变量 / `.env`，支持基础类型、容器、`Optional`、`Union` 与嵌套配置。 | [autoconfig.md](docs/hzgt/core/autoconfig.md) |
-| `ConditionalDefault` | 为环境变量提供条件默认值。 | [autoconfig.md](docs/hzgt/core/autoconfig.md) |
-| `Func_Register` | 函数注册器，支持 `@reg` 与 `@reg("name")`。 | [REGISTER.md](docs/hzgt/tools/REGISTER.md) |
-| `Class_Register` | 类注册器，按名称登记与获取类。 | [REGISTER.md](docs/hzgt/tools/REGISTER.md) |
+| `Mysqlop` | MySQL 连接与操作。支持连接、建库/建表、增删改查、批量、事务、分页、分片、join、元数据与 SQL 历史。 | [MYSQL.md](hzgt/docs/hzgt/tools/SQL/MYSQL.md) |
+| `SQLiteop` | SQLite 操作。支持建表、增删改查、批量、join、WAL、导入导出、备份与脚本执行。 | [SQLITE.md](hzgt/docs/hzgt/tools/SQL/SQLITE.md) |
+| `Pgop` | PostgreSQL 操作。接口与 `Mysqlop` 接近，支持 schema、事务、批量、join、元数据与历史。 | [POSTGRES.md](hzgt/docs/hzgt/tools/SQL/POSTGRES.md) |
+| `Mqttop` | MQTT 客户端。支持连接、发布、订阅、取消订阅、缓存读取、遗嘱消息与字典式 `apply`。 | [MQTT.md](hzgt/docs/hzgt/tools/MQTT.md) |
+| `MqttMessage` | MQTT 消息对象。可索引、迭代或解包为 `(topic, payload, qos, retain, properties, timestamp)`。 | [MQTT.md](hzgt/docs/hzgt/tools/MQTT.md) |
+| `Ftpserver` | FTP 服务端。支持用户配置、权限、限速、被动端口、日志与后台运行。 | [FTP.md](hzgt/docs/hzgt/tools/FTP.md) |
+| `Ftpclient` | FTP 客户端。支持上传、下载、目录操作、批量传输与连接维护。 | [FTP.md](hzgt/docs/hzgt/tools/FTP.md) |
+| `Smtpop` | SMTP 邮件。支持收件人、抄送、附件、HTML 正文与登录发送。 | [SMTP.md](hzgt/docs/hzgt/tools/SMTP.md) |
+| `AutoConfig` | 基于类型注解读取环境变量 / `.env`，支持基础类型、容器、`Optional`、`Union` 与嵌套配置。 | [autoconfig.md](hzgt/docs/hzgt/core/autoconfig.md) |
+| `ConditionalDefault` | 为环境变量提供条件默认值。 | [autoconfig.md](hzgt/docs/hzgt/core/autoconfig.md) |
+| `Func_Register` | 函数注册器，支持 `@reg` 与 `@reg("name")`。 | [REGISTER.md](hzgt/docs/hzgt/tools/REGISTER.md) |
+| `Class_Register` | 类注册器，按名称登记与获取类。 | [REGISTER.md](hzgt/docs/hzgt/tools/REGISTER.md) |
 
 数据库类的常用方法包括 `connect`、`close`、`select`、`insert`、`update`、`delete`、`batch_insert`、`upsert`、`join`、`create_table`、`drop_table`、`paginate`、`get_tables`、`get_columns`，以及 `from_dict`、`from_json`、`open`、`apply`。
 
@@ -114,23 +114,23 @@ mysql = Mysqlop(host=cfg.MYSQL_HOST, port=cfg.MYSQL_PORT,
 
 | 函数 | 说明 | 文档 |
 |---|---|---|
-| `set_log` | 创建日志器，支持控制台、文件、JSON、异步、轮转与自定义 handler。 | [log.md](docs/hzgt/core/log.md) |
-| `getip` | 获取本机 IPv4/IPv6 地址，可返回列表、字典或字符串。 | [ipss.md](docs/hzgt/core/ipss.md) |
-| `get_server_urls` | 根据地址与端口生成可访问的服务 URL 列表。 | [ipss.md](docs/hzgt/core/ipss.md) |
-| `restrop` | 为终端字符串添加 ANSI 颜色与样式。 | [strop.md](docs/hzgt/core/strop.md) |
-| `pic` | 打印变量名、类型与值，便于调试。 | [strop.md](docs/hzgt/core/strop.md) |
-| `file_server` | 在指定目录启动静态文件服务，返回服务对象与访问 URL。 | [FileServer.md](docs/hzgt/tools/FileServer.md) |
-| `readini` / `saveini` | 读写 INI 文件，返回嵌套字典。 | [INI.md](docs/hzgt/tools/INI.md) |
-| `bitconv` | 字节数转换为易读单位。 | [fileop.md](docs/hzgt/core/fileop.md) |
-| `getfsize` | 获取文件或目录大小。 | [fileop.md](docs/hzgt/core/fileop.md) |
-| `ensure_file` | 确保文件存在，自动创建父目录。 | [fileop.md](docs/hzgt/core/fileop.md) |
-| `ensure_suffix` | 确保文件名带有指定后缀。 | [fileop.md](docs/hzgt/core/fileop.md) |
-| `truncate_fname` | 按长度截断文件名并保留后缀。 | [fileop.md](docs/hzgt/core/fileop.md) |
-| `run_cmd` | 逐行执行命令并返回输出生成器。 | [sysutils.md](docs/hzgt/core/sysutils.md) |
-| `is_admin` | 判断当前进程是否具有管理员权限。 | [sysutils.md](docs/hzgt/core/sysutils.md) |
-| `gettime` | 装饰器：记录函数耗时。 | [Decorator.md](docs/hzgt/core/Decorator.md) |
-| `vargs` | 装饰器：校验函数参数取值。 | [Decorator.md](docs/hzgt/core/Decorator.md) |
-| `dual_support` | 装饰器：同时支持 `@decorator` 与 `@decorator()` 写法。 | [Decorator.md](docs/hzgt/core/Decorator.md) |
+| `set_log` | 创建日志器，支持控制台、文件、JSON、异步、轮转与自定义 handler。 | [log.md](hzgt/docs/hzgt/core/log.md) |
+| `getip` | 获取本机 IPv4/IPv6 地址，可返回列表、字典或字符串。 | [ipss.md](hzgt/docs/hzgt/core/ipss.md) |
+| `get_server_urls` | 根据地址与端口生成可访问的服务 URL 列表。 | [ipss.md](hzgt/docs/hzgt/core/ipss.md) |
+| `restrop` | 为终端字符串添加 ANSI 颜色与样式。 | [strop.md](hzgt/docs/hzgt/core/strop.md) |
+| `pic` | 打印变量名、类型与值，便于调试。 | [strop.md](hzgt/docs/hzgt/core/strop.md) |
+| `file_server` | 在指定目录启动静态文件服务，返回服务对象与访问 URL。 | [FileServer.md](hzgt/docs/hzgt/tools/FileServer.md) |
+| `readini` / `saveini` | 读写 INI 文件，返回嵌套字典。 | [INI.md](hzgt/docs/hzgt/tools/INI.md) |
+| `bitconv` | 字节数转换为易读单位。 | [fileop.md](hzgt/docs/hzgt/core/fileop.md) |
+| `getfsize` | 获取文件或目录大小。 | [fileop.md](hzgt/docs/hzgt/core/fileop.md) |
+| `ensure_file` | 确保文件存在，自动创建父目录。 | [fileop.md](hzgt/docs/hzgt/core/fileop.md) |
+| `ensure_suffix` | 确保文件名带有指定后缀。 | [fileop.md](hzgt/docs/hzgt/core/fileop.md) |
+| `truncate_fname` | 按长度截断文件名并保留后缀。 | [fileop.md](hzgt/docs/hzgt/core/fileop.md) |
+| `run_cmd` | 逐行执行命令并返回输出生成器。 | [sysutils.md](hzgt/docs/hzgt/core/sysutils.md) |
+| `is_admin` | 判断当前进程是否具有管理员权限。 | [sysutils.md](hzgt/docs/hzgt/core/sysutils.md) |
+| `gettime` | 装饰器：记录函数耗时。 | [Decorator.md](hzgt/docs/hzgt/core/Decorator.md) |
+| `vargs` | 装饰器：校验函数参数取值。 | [Decorator.md](hzgt/docs/hzgt/core/Decorator.md) |
+| `dual_support` | 装饰器：同时支持 `@decorator` 与 `@decorator()` 写法。 | [Decorator.md](hzgt/docs/hzgt/core/Decorator.md) |
 
 ## 异常
 
@@ -145,7 +145,7 @@ mysql = Mysqlop(host=cfg.MYSQL_HOST, port=cfg.MYSQL_PORT,
 ## 相关链接
 
 - [PyPI](https://pypi.org/project/hzgt/)：安装与版本
-- [完整文档](docs/hzgt/README.md)
+- [完整文档](hzgt/docs/hzgt/README.md)
 - [问题反馈](https://github.com/HZGT/hzgt/issues)
 - [PYPI.md](PYPI.md)：发布到 PyPI 的简介文档
 

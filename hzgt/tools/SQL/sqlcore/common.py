@@ -1,3 +1,5 @@
+"""SQL 公共枚举：执行状态与连接类型。"""
+
 from enum import Enum
 
 

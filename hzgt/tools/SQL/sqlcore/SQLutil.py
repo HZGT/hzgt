@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
-import re
+"""SQL 操作基类：连接/事务抽象、WHERE 构建与通用执行协议。"""
+
 from abc import ABC, abstractmethod
 from contextlib import contextmanager
 from logging import Logger
-from typing import Dict, Optional, Any, List, Tuple, Union, TypeVar
+from typing import Dict, Optional, Any, List, Tuple, Union
 
 from .common import JoinType
-
-T = TypeVar('T')  # 用于表示查询结果的类型
+from .conditions import build_where_clause
+from .constants import AVAILABLE_OPERATORS, AVAILABLE_OPERATORS_UPPER
 
 
 class SQLutilop(ABC):
@@ -365,173 +366,9 @@ class SQLutilop(ABC):
     def _build_where_clause(self,
                             conditions: Dict,
                             param_style: str = '%s') -> Tuple[str, List]:
+        """构建 WHERE 子句（复用 sqlcore.conditions 的共享实现）。
+
+        子类仍可覆盖；此方法保留以兼容旧的基类调用方式。
         """
-        构建WHERE子句和参数列表(支持复杂条件)
-
-        Args:
-            conditions: 条件字典
-            param_style: 参数占位符样式(%s, :param, ?, 等)
-
-        Returns:
-            (where_clause_str, parameter_list): 条件子句和参数列表
-        """
-        if not conditions:
-            return "", []
-
-        where_parts = []
-        params = []
-
-        # 定义可用操作符映射
-        AVAILABLE_OPERATORS = {
-            '>': '>', '<': '<', '>=': '>=', '<=': '<=',
-            '=': '=', '!=': '!=', '<>': '<>',
-            'LIKE': 'LIKE', 'NOT LIKE': 'NOT LIKE',
-            'IN': 'IN', 'NOT IN': 'NOT IN',
-            'BETWEEN': 'BETWEEN', 'NOT BETWEEN': 'NOT BETWEEN',
-            'IS': 'IS', 'IS NOT': 'IS NOT',
-            # MongoDB风格操作符
-            '$gt': '>', '$lt': '<', '$gte': '>=', '$lte': '<=',
-            '$eq': '=', '$ne': '!=',
-            '$like': 'LIKE', '$nlike': 'NOT LIKE',
-            '$in': 'IN', '$nin': 'NOT IN',
-            '$between': 'BETWEEN', '$nbetween': 'NOT BETWEEN',
-            '$is': 'IS', '$isNot': 'IS NOT',
-            # 额外操作符
-            '$regex': 'REGEXP', '$not': 'NOT', '$or': 'OR', '$and': 'AND'
-        }
-
-        if '$or' in conditions or '$and' in conditions:
-            # 处理OR/AND逻辑组合
-            if '$or' in conditions:
-                subclauses = []
-                for subcond in conditions['$or']:
-                    subwhere, subparams = self._build_where_clause(subcond, param_style)
-                    if subwhere:
-                        subclauses.append(f"({subwhere})")
-                        params.extend(subparams)
-                if subclauses:
-                    where_parts.append(f"({' OR '.join(subclauses)})")
-
-            if '$and' in conditions:
-                subclauses = []
-                for subcond in conditions['$and']:
-                    subwhere, subparams = self._build_where_clause(subcond, param_style)
-                    if subwhere:
-                        subclauses.append(f"({subwhere})")
-                        params.extend(subparams)
-                if subclauses:
-                    where_parts.append(f"({' AND '.join(subclauses)})")
-
-            # 处理其余普通条件
-            other_conditions = {k: v for k, v in conditions.items()
-                                if k not in ('$or', '$and')}
-            if other_conditions:
-                subwhere, subparams = self._build_where_clause(other_conditions, param_style)
-                if subwhere:
-                    where_parts.append(subwhere)
-                    params.extend(subparams)
-        else:
-            # 处理普通条件
-            for column, value in conditions.items():
-                # 跳过特殊键
-                if column.startswith('$'):
-                    continue
-
-                # 转义列名
-                safe_col = self._escape_identifier(column.strip())
-
-                if isinstance(value, dict):
-                    # 处理操作符条件
-                    for op_symbol, op_value in value.items():
-                        op = AVAILABLE_OPERATORS.get(
-                            op_symbol.upper() if op_symbol.startswith('$') else op_symbol
-                        )
-                        if not op:
-                            raise ValueError(f"无效操作符: {op_symbol}")
-
-                        if op in ('BETWEEN', 'NOT BETWEEN'):
-                            if not isinstance(op_value, (list, tuple)) or len(op_value) != 2:
-                                raise ValueError(f"{op} 需要两个值的列表")
-                            where_parts.append(f"{safe_col} {op} {param_style} AND {param_style}")
-                            params.extend(op_value)
-                        elif op in ('IN', 'NOT IN'):
-                            if not isinstance(op_value, (list, tuple)):
-                                raise ValueError(f"{op} 需要列表或元组")
-                            placeholders = ', '.join([param_style] * len(op_value))
-                            where_parts.append(f"{safe_col} {op} ({placeholders})")
-                            params.extend(op_value)
-                        elif op in ('IS', 'IS NOT'):
-                            # IS NULL 和 IS NOT NULL 不需要参数
-                            where_parts.append(f"{safe_col} {op} NULL"
-                                               if op_value is None else f"{safe_col} {op} {param_style}")
-                            if op_value is not None:
-                                params.append(op_value)
-                        else:
-                            where_parts.append(f"{safe_col} {op} {param_style}")
-                            params.append(op_value)
-                else:
-                    # 简单等值条件
-                    if value is None:
-                        where_parts.append(f"{safe_col} IS NULL")
-                    else:
-                        where_parts.append(f"{safe_col} = {param_style}")
-                        params.append(value)
-
-        return (" AND ".join(where_parts), params) if where_parts else ("", [])
-
-    def _validate_table_name(self, tablename: str) -> bool:
-        """
-        验证表名有效性
-
-        Args:
-            tablename: 表名
-
-        Returns:
-            表名是否有效
-
-        Raises:
-            ValueError: 表名无效时抛出
-        """
-        if not tablename or not isinstance(tablename, str):
-            self.logger.error("表名不能为空且必须是字符串")
-            raise ValueError("表名不能为空且必须是字符串")
-
-        if not re.match(r'^[a-zA-Z0-9_]+$', tablename):
-            self.logger.error("表名无效，只能包含字母、数字和下划线")
-            raise ValueError("表名只能包含字母、数字和下划线")
-
-        return True
-
-    @staticmethod
-    def _validate_fields(fields: List[str], available_fields: Optional[List[str]] = None) -> List[str]:
-        """
-        验证字段列表有效性
-
-        Args:
-            fields: 字段列表
-            available_fields: 可用字段列表，如果提供则进行验证
-
-        Returns:
-            验证后的字段列表
-
-        Raises:
-            ValueError: 字段无效时抛出
-        """
-        if not fields:
-            return []
-
-        validated_fields = []
-        for field in fields:
-            if not isinstance(field, str) or not field.strip():
-                raise ValueError(f"字段名必须是非空字符串: {field}")
-
-            field = field.strip()
-            if available_fields and field not in available_fields:
-                raise ValueError(f"字段不存在: {field}")
-
-            validated_fields.append(field)
-
-        return validated_fields
-
-
-
+        return build_where_clause(conditions, self._escape_identifier,
+                                  param_style, AVAILABLE_OPERATORS_UPPER)

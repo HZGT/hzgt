@@ -1,3 +1,5 @@
+"""SQL 查询构建器抽象：SELECT/INSERT/UPDATE/DELETE/JOIN/建表。"""
+
 from abc import ABC, abstractmethod
 from typing import Dict, Optional, Any, List, Tuple, Union, TypeVar
 
