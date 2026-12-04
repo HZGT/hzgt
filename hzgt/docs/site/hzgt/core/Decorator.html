@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>装饰器：gettime / vargs / dual_support · hzgt 文档</title>
+<meta name="description" content="导入：">
+<link rel="stylesheet" href="../../assets/style.css">
+</head>
+<body>
+<a class="skip-link" href="#content">跳到正文</a>
+<header class="topbar">
+  <button class="icon-btn nav-toggle" id="nav-toggle" type="button" aria-label="打开文档导航" aria-expanded="false">☰</button>
+  <a class="brand" href="../../index.html"><span class="brand-mark">hzgt</span><span class="brand-text">文档</span></a>
+  <div class="topbar-spacer"></div>
+  <label class="nav-filter-wrap">
+    <span class="nav-filter-icon">⌕</span>
+    <input class="nav-filter" id="nav-filter" type="search" placeholder="搜索文档…" autocomplete="off" aria-label="搜索文档">
+  </label>
+</header>
+<div class="layout with-toc">
+  <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+  <aside class="sidebar" id="sidebar"><nav class="sidebar-nav" aria-label="文档导航"><a class="nav-home" href="../../index.html"><span class="nav-home-icon">⌂</span>文档首页</a><div class="nav-group"><div class="nav-group-title"><span>hzgt</span><span class="nav-count">21</span></div><ul class="nav-list"><li><a class="nav-link" href="../README.html" title="hzgt 文档">索引</a></li><li class="nav-dir"><div class="nav-dir-title">core</div><ul class="nav-list"><li><a class="nav-link" href="autoconfig.html" title="配置：AutoConfig / ConditionalDefault">autoconfig</a></li><li><a class="nav-link" href="cmdline.html" title="命令行：cmdline">cmdline</a></li><li><a class="nav-link" href="CONST.html" title="常量：CONST">CONST</a></li><li><a class="nav-link active" href="Decorator.html" aria-current="page" title="装饰器：gettime / vargs / dual_support">Decorator</a></li><li><a class="nav-link" href="fileop.html" title="文件：bitconv / getfsize / ensure_file / ensure_suffix / truncate_fname">fileop</a></li><li><a class="nav-link" href="ipss.html" title="网络：getip / get_server_urls">ipss</a></li><li><a class="nav-link" href="log.html" title="日志：set_log">log</a></li><li><a class="nav-link" href="strop.html" title="字符串：pic / restrop">strop</a></li><li><a class="nav-link" href="sysutils.html" title="系统：is_admin / run_cmd">sysutils</a></li><li><a class="nav-link" href="Terminal.html" title="终端画布：TerminalCanvas">Terminal</a></li></ul></li><li class="nav-dir"><div class="nav-dir-title">tools</div><ul class="nav-list"><li class="nav-dir"><div class="nav-dir-title">SQL</div><ul class="nav-list"><li><a class="nav-link" href="../tools/SQL/MYSQL.html" title="Mysqlop（MySQL）">MYSQL</a></li><li><a class="nav-link" href="../tools/SQL/POSTGRES.html" title="Pgop（PostgreSQL）">POSTGRES</a></li><li><a class="nav-link" href="../tools/SQL/sqlhistory.html" title="SQLHistoryRecord 和 SQLHistory 类">sqlhistory</a></li><li><a class="nav-link" href="../tools/SQL/SQLITE.html" title="SQLiteop（SQLite）">SQLITE</a></li></ul></li><li><a class="nav-link" href="../tools/FileServer.html" title="文件服务：file_server">FileServer</a></li><li><a class="nav-link" href="../tools/FTP.html" title="FTP：Ftpserver / Ftpclient">FTP</a></li><li><a class="nav-link" href="../tools/INI.html" title="INI：readini / saveini">INI</a></li><li><a class="nav-link" href="../tools/MQTT.html" title="Mqttop（MQTT）">MQTT</a></li><li><a class="nav-link" href="../tools/REGISTER.html" title="注册器：Func_Register / Class_Register">REGISTER</a></li><li><a class="nav-link" href="../tools/SMTP.html" title="邮件：Smtpop">SMTP</a></li></ul></li></ul></div></nav></aside>
+  <main class="main" id="content">
+    <nav class="breadcrumb" aria-label="面包屑"><a href="../../index.html">首页</a><span class="crumb-sep">/</span><a href="../README.html">hzgt</a><span class="crumb-sep">/</span><span>core</span><span class="crumb-sep">/</span><span class="crumb-current">装饰器：gettime / vargs / dual_support</span></nav>
+    <article class="markdown-body"><h1 id="装饰器gettime--vargs--dual_support">装饰器：<code>gettime</code> / <code>vargs</code> / <code>dual_support</code><a class="heading-anchor" href="#装饰器gettime--vargs--dual_support" aria-label="复制锚点">#</a></h1>
+<p>导入：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">gettime</span><span class="p">,</span> <span class="n">vargs</span><span class="p">,</span> <span class="n">dual_support</span>
+</code></pre></div>
+<h2 id="gettime"><code>gettime</code><a class="heading-anchor" href="#gettime" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="nd">@gettime</span>                      <span class="c1"># 使用默认 precision=6</span>
+<span class="nd">@gettime</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>                   <span class="c1"># 只传精度</span>
+<span class="nd">@gettime</span><span class="p">(</span><span class="n">precision</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">date_format</span><span class="o">=</span><span class="s2">&quot;%H:%M:%S&quot;</span><span class="p">)</span>
+</code></pre></div>
+<p>打印函数开始/结束时间与耗时；函数异常时也会输出结束信息，再把异常原样抛出。</p>
+<div class="table-wrap"><table><thead><tr><th class="align-left">参数</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>precision</code></td><td class="align-left">耗时保留小数位，允许 1-8，越界抛 <code>ValueError</code></td></tr><tr><td class="align-left"><code>date_format</code></td><td class="align-left">时间格式</td></tr></tbody></table></div>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="nd">@gettime</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">work</span><span class="p">():</span>
+    <span class="o">...</span>
+</code></pre></div>
+<h2 id="vargs"><code>vargs</code><a class="heading-anchor" href="#vargs" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="nd">@vargs</span><span class="p">({</span><span class="s2">&quot;mode&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;I&quot;</span><span class="p">,</span> <span class="s2">&quot;A&quot;</span><span class="p">},</span> <span class="s2">&quot;count&quot;</span><span class="p">:</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">)})</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">&quot;I&quot;</span><span class="p">,</span> <span class="n">count</span><span class="o">=</span><span class="mi">1</span><span class="p">):</span>
+    <span class="o">...</span>
+</code></pre></div>
+<p>参数校验装饰器：字典的键是参数名，值是允许值集合 / 序列；传入不在集合内的值抛 <code>ValueError</code>。
+只校验声明过的参数，未声明的参数保持原样。</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="nd">@vargs</span><span class="p">({</span><span class="s2">&quot;port&quot;</span><span class="p">:</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">65536</span><span class="p">)})</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">listen</span><span class="p">(</span><span class="n">port</span><span class="o">=</span><span class="mi">8000</span><span class="p">):</span>
+    <span class="o">...</span>
+</code></pre></div>
+<h2 id="dual_support"><code>dual_support</code><a class="heading-anchor" href="#dual_support" aria-label="复制锚点">#</a></h2>
+<p>让装饰器同时支持两种写法：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="nd">@deco</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">f</span><span class="p">():</span> <span class="o">...</span>
+
+<span class="nd">@deco</span><span class="p">(</span><span class="n">arg</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">g</span><span class="p">():</span> <span class="o">...</span>
+</code></pre></div>
+<p>用于包装“装饰器工厂”：被装饰对象可调用时视为直接使用，否则视为工厂参数。</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">dual_support</span>
+
+<span class="nd">@dual_support</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">repeat</span><span class="p">(</span><span class="n">times</span><span class="o">=</span><span class="mi">2</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">deco</span><span class="p">(</span><span class="n">fn</span><span class="p">):</span>
+        <span class="k">def</span><span class="w"> </span><span class="nf">inner</span><span class="p">(</span><span class="o">*</span><span class="n">a</span><span class="p">,</span> <span class="o">**</span><span class="n">k</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">fn</span><span class="p">(</span><span class="o">*</span><span class="n">a</span><span class="p">,</span> <span class="o">**</span><span class="n">k</span><span class="p">)</span> <span class="o">*</span> <span class="n">times</span>
+        <span class="k">return</span> <span class="n">inner</span>
+    <span class="k">return</span> <span class="n">deco</span>
+
+<span class="nd">@repeat</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">double</span><span class="p">(</span><span class="n">x</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">x</span> <span class="o">*</span> <span class="mi">2</span>
+
+<span class="nd">@repeat</span><span class="p">(</span><span class="n">times</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">triple</span><span class="p">(</span><span class="n">x</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">x</span> <span class="o">*</span> <span class="mi">2</span>
+</code></pre></div></article>
+    <nav class="pager" aria-label="上下篇导航"><a class="pager-link pager-prev" href="CONST.html"><span class="pager-label">上一篇</span><span class="pager-title">常量：CONST</span></a><a class="pager-link pager-next" href="fileop.html"><span class="pager-label">下一篇</span><span class="pager-title">文件：bitconv / getfsize / ensure_file / ensure_suffix / truncate_fname</span></a></nav>
+    <footer class="page-footer">hzgt 离线文档 · 由 helpers.py 生成</footer>
+  </main>
+  <aside class="toc" aria-label="本页目录"><div class="toc-inner"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-item toc-level-2"><a class="toc-link" href="#gettime">gettime</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#vargs">vargs</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#dual_support">dual_support</a></li></ul></div></aside>
+</div>
+<script src="../../assets/app.js" defer></script>
+</body>
+</html>

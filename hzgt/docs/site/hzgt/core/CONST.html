@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>常量：CONST · hzgt 文档</title>
+<meta name="description" content="导入：">
+<link rel="stylesheet" href="../../assets/style.css">
+</head>
+<body>
+<a class="skip-link" href="#content">跳到正文</a>
+<header class="topbar">
+  <button class="icon-btn nav-toggle" id="nav-toggle" type="button" aria-label="打开文档导航" aria-expanded="false">☰</button>
+  <a class="brand" href="../../index.html"><span class="brand-mark">hzgt</span><span class="brand-text">文档</span></a>
+  <div class="topbar-spacer"></div>
+  <label class="nav-filter-wrap">
+    <span class="nav-filter-icon">⌕</span>
+    <input class="nav-filter" id="nav-filter" type="search" placeholder="搜索文档…" autocomplete="off" aria-label="搜索文档">
+  </label>
+</header>
+<div class="layout with-toc">
+  <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+  <aside class="sidebar" id="sidebar"><nav class="sidebar-nav" aria-label="文档导航"><a class="nav-home" href="../../index.html"><span class="nav-home-icon">⌂</span>文档首页</a><div class="nav-group"><div class="nav-group-title"><span>hzgt</span><span class="nav-count">21</span></div><ul class="nav-list"><li><a class="nav-link" href="../README.html" title="hzgt 文档">索引</a></li><li class="nav-dir"><div class="nav-dir-title">core</div><ul class="nav-list"><li><a class="nav-link" href="autoconfig.html" title="配置：AutoConfig / ConditionalDefault">autoconfig</a></li><li><a class="nav-link" href="cmdline.html" title="命令行：cmdline">cmdline</a></li><li><a class="nav-link active" href="CONST.html" aria-current="page" title="常量：CONST">CONST</a></li><li><a class="nav-link" href="Decorator.html" title="装饰器：gettime / vargs / dual_support">Decorator</a></li><li><a class="nav-link" href="fileop.html" title="文件：bitconv / getfsize / ensure_file / ensure_suffix / truncate_fname">fileop</a></li><li><a class="nav-link" href="ipss.html" title="网络：getip / get_server_urls">ipss</a></li><li><a class="nav-link" href="log.html" title="日志：set_log">log</a></li><li><a class="nav-link" href="strop.html" title="字符串：pic / restrop">strop</a></li><li><a class="nav-link" href="sysutils.html" title="系统：is_admin / run_cmd">sysutils</a></li><li><a class="nav-link" href="Terminal.html" title="终端画布：TerminalCanvas">Terminal</a></li></ul></li><li class="nav-dir"><div class="nav-dir-title">tools</div><ul class="nav-list"><li class="nav-dir"><div class="nav-dir-title">SQL</div><ul class="nav-list"><li><a class="nav-link" href="../tools/SQL/MYSQL.html" title="Mysqlop（MySQL）">MYSQL</a></li><li><a class="nav-link" href="../tools/SQL/POSTGRES.html" title="Pgop（PostgreSQL）">POSTGRES</a></li><li><a class="nav-link" href="../tools/SQL/sqlhistory.html" title="SQLHistoryRecord 和 SQLHistory 类">sqlhistory</a></li><li><a class="nav-link" href="../tools/SQL/SQLITE.html" title="SQLiteop（SQLite）">SQLITE</a></li></ul></li><li><a class="nav-link" href="../tools/FileServer.html" title="文件服务：file_server">FileServer</a></li><li><a class="nav-link" href="../tools/FTP.html" title="FTP：Ftpserver / Ftpclient">FTP</a></li><li><a class="nav-link" href="../tools/INI.html" title="INI：readini / saveini">INI</a></li><li><a class="nav-link" href="../tools/MQTT.html" title="Mqttop（MQTT）">MQTT</a></li><li><a class="nav-link" href="../tools/REGISTER.html" title="注册器：Func_Register / Class_Register">REGISTER</a></li><li><a class="nav-link" href="../tools/SMTP.html" title="邮件：Smtpop">SMTP</a></li></ul></li></ul></div></nav></aside>
+  <main class="main" id="content">
+    <nav class="breadcrumb" aria-label="面包屑"><a href="../../index.html">首页</a><span class="crumb-sep">/</span><a href="../README.html">hzgt</a><span class="crumb-sep">/</span><span>core</span><span class="crumb-sep">/</span><span class="crumb-current">常量：CONST</span></nav>
+    <article class="markdown-body"><h1 id="常量const">常量：<code>CONST</code><a class="heading-anchor" href="#常量const" aria-label="复制锚点">#</a></h1>
+<p>导入：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.core.CONST</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">PLATFORM</span><span class="p">,</span> <span class="n">CURRENT_USERNAME</span><span class="p">,</span> <span class="n">PYTHON_VERSION</span><span class="p">,</span> <span class="n">LOG_LEVEL</span><span class="p">,</span> <span class="n">STYLE</span><span class="p">,</span> <span class="n">ANSI</span><span class="p">,</span>
+    <span class="n">get_platform</span><span class="p">,</span> <span class="n">get_current_username</span><span class="p">,</span> <span class="n">get_python_version</span><span class="p">,</span>
+    <span class="n">get_default_encoding</span><span class="p">,</span> <span class="n">get_system_default_encoding</span><span class="p">,</span>
+<span class="p">)</span>
+</code></pre></div>
+<h2 id="常量">常量<a class="heading-anchor" href="#常量" aria-label="复制锚点">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th class="align-left">名称</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>PLATFORM</code></td><td class="align-left"><code>sys.platform</code> 快照</td></tr><tr><td class="align-left"><code>CURRENT_USERNAME</code></td><td class="align-left">当前用户名快照</td></tr><tr><td class="align-left"><code>PYTHON_VERSION</code></td><td class="align-left"><code>(major, minor, micro)</code> 快照</td></tr><tr><td class="align-left"><code>CURRENT_SYSTEM_DEFAULT_ENCODING</code> / <code>DEFAULT_ENCODING</code></td><td class="align-left">编码快照</td></tr><tr><td class="align-left"><code>LOG_LEVEL</code></td><td class="align-left"><code>{"debug": 10, ...}</code> 等级映射</td></tr><tr><td class="align-left"><code>STYLE</code></td><td class="align-left"><strong>只读</strong> ANSI 样式映射（<code>MappingProxyType</code>），<code>restrop</code> 内部消费它</td></tr><tr><td class="align-left"><code>ANSI</code></td><td class="align-left"><strong>只读</strong> ANSI 控制序列映射（<code>MappingProxyType</code>），见下方</td></tr></tbody></table></div>
+<h2 id="动态取值函数">动态取值函数<a class="heading-anchor" href="#动态取值函数" aria-label="复制锚点">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th class="align-left">函数</th><th class="align-left">返回</th></tr></thead><tbody><tr><td class="align-left"><code>get_platform()</code></td><td class="align-left">当前平台字符串</td></tr><tr><td class="align-left"><code>get_current_username()</code></td><td class="align-left">当前用户名</td></tr><tr><td class="align-left"><code>get_python_version()</code></td><td class="align-left"><code>(major, minor, micro)</code></td></tr><tr><td class="align-left"><code>get_default_encoding()</code></td><td class="align-left">首选编码</td></tr><tr><td class="align-left"><code>get_system_default_encoding()</code></td><td class="align-left">系统默认编码</td></tr></tbody></table></div>
+<p>需要测试或运行中环境变化时用函数；依赖 import 时快照的继续用常量。</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.core.CONST</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_platform</span><span class="p">,</span> <span class="n">get_python_version</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">get_platform</span><span class="p">())</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">get_python_version</span><span class="p">())</span>
+</code></pre></div>
+<p><code>STYLE</code> 是只读映射，包含颜色/显示模式的 ANSI 码；<code>restrop</code> 内部使用它。不要直接修改。</p>
+<h2 id="ansi-控制序列">ANSI 控制序列<a class="heading-anchor" href="#ansi-控制序列" aria-label="复制锚点">#</a></h2>
+<p><code>ANSI</code> 是只读映射，只放 <code>restrop</code> 不覆盖的「控制序列」——颜色 / 显示样式请用 <code>restrop</code>。
+含 <code>{}</code> 的是模板，需 <code>.format(...)</code> 后使用。</p>
+<div class="table-wrap"><table><thead><tr><th class="align-left">键</th><th class="align-left">值（示意）</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>ESC</code></td><td class="align-left"><code>\033</code></td><td class="align-left">转义起始字符</td></tr><tr><td class="align-left"><code>CSI</code></td><td class="align-left"><code>\033[</code></td><td class="align-left">控制序列引入符</td></tr><tr><td class="align-left"><code>RESET</code></td><td class="align-left"><code>\033[0m</code></td><td class="align-left">重置所有 SGR 属性（颜色/样式归位）</td></tr><tr><td class="align-left"><code>CURSOR_TO</code></td><td class="align-left"><code>\033[{};{}H</code></td><td class="align-left">光标定位到 (row, col)，1-based</td></tr><tr><td class="align-left"><code>CLEAR_SCREEN</code></td><td class="align-left"><code>\033[2J\033[H</code></td><td class="align-left">清屏并把光标归位到左上角</td></tr><tr><td class="align-left"><code>CLEAR_LINE</code></td><td class="align-left"><code>\033[2K</code></td><td class="align-left">清除当前整行</td></tr><tr><td class="align-left"><code>CLEAR_TO_EOL</code></td><td class="align-left"><code>\033[K</code></td><td class="align-left">清除光标位置到行尾</td></tr><tr><td class="align-left"><code>HIDE_CURSOR</code></td><td class="align-left"><code>\033[?25l</code></td><td class="align-left">隐藏光标</td></tr><tr><td class="align-left"><code>SHOW_CURSOR</code></td><td class="align-left"><code>\033[?25h</code></td><td class="align-left">显示光标</td></tr><tr><td class="align-left"><code>ALT_SCREEN_ON</code></td><td class="align-left"><code>\033[?1049h</code></td><td class="align-left">进入备用屏幕缓冲区</td></tr><tr><td class="align-left"><code>ALT_SCREEN_OFF</code></td><td class="align-left"><code>\033[?1049l</code></td><td class="align-left">退出备用屏幕缓冲区，恢复原屏幕</td></tr><tr><td class="align-left"><code>SAVE_CURSOR</code></td><td class="align-left"><code>\033[s</code></td><td class="align-left">保存当前光标位置</td></tr><tr><td class="align-left"><code>RESTORE_CURSOR</code></td><td class="align-left"><code>\033[u</code></td><td class="align-left">恢复上次保存的光标位置</td></tr><tr><td class="align-left"><code>SET_TITLE</code></td><td class="align-left"><code>\033]0;{}\007</code></td><td class="align-left">设置终端窗口标题（OSC 0）</td></tr></tbody></table></div>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.core.CONST</span><span class="w"> </span><span class="kn">import</span> <span class="n">ANSI</span>
+
+<span class="c1"># 把光标移到 (3, 5) 写一段文字，然后 reset</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">ANSI</span><span class="p">[</span><span class="s2">&quot;CURSOR_TO&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">5</span><span class="p">)</span> <span class="o">+</span> <span class="s2">&quot;hello&quot;</span> <span class="o">+</span> <span class="n">ANSI</span><span class="p">[</span><span class="s2">&quot;RESET&quot;</span><span class="p">])</span>
+</code></pre></div>
+<blockquote><p><code>CURSOR_TO</code> / <code>SET_TITLE</code> 是带 <code>{}</code> 占位的模板，需用 <code>.format(...)</code> 取值；
+<code>SET_TITLE</code> 的标题若含 <code>{</code> / <code>}</code>，须先转义为 <code>{{</code> / <code>}}</code>，否则会被 <code>str.format</code> 误解析。</p></blockquote>
+<p><code>ANSI</code> 是只读的低层常量映射，<strong>日常请优先用 <code>TerminalCanvas</code> 的语义方法</strong>（<code>set_title</code>、<code>move_to</code>、<code>clear</code> 等，见 <a href="Terminal.html">Terminal.md</a>）；组合颜色用 <code>restrop</code>。仅在需要自定义底层序列时才直接下标这里的常量。</p></article>
+    <nav class="pager" aria-label="上下篇导航"><a class="pager-link pager-prev" href="cmdline.html"><span class="pager-label">上一篇</span><span class="pager-title">命令行：cmdline</span></a><a class="pager-link pager-next" href="Decorator.html"><span class="pager-label">下一篇</span><span class="pager-title">装饰器：gettime / vargs / dual_support</span></a></nav>
+    <footer class="page-footer">hzgt 离线文档 · 由 helpers.py 生成</footer>
+  </main>
+  <aside class="toc" aria-label="本页目录"><div class="toc-inner"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-item toc-level-2"><a class="toc-link" href="#常量">常量</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#动态取值函数">动态取值函数</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#ansi-控制序列">ANSI 控制序列</a></li></ul></div></aside>
+</div>
+<script src="../../assets/app.js" defer></script>
+</body>
+</html>

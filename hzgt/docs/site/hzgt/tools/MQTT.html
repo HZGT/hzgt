@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mqttop（MQTT） · hzgt 文档</title>
+<meta name="description" content="基于 paho-mqtt 的封装：连接、发布、订阅、消息缓存、MQTT 5.0 属性。优先使用字典/JSON 入口。">
+<link rel="stylesheet" href="../../assets/style.css">
+</head>
+<body>
+<a class="skip-link" href="#content">跳到正文</a>
+<header class="topbar">
+  <button class="icon-btn nav-toggle" id="nav-toggle" type="button" aria-label="打开文档导航" aria-expanded="false">☰</button>
+  <a class="brand" href="../../index.html"><span class="brand-mark">hzgt</span><span class="brand-text">文档</span></a>
+  <div class="topbar-spacer"></div>
+  <label class="nav-filter-wrap">
+    <span class="nav-filter-icon">⌕</span>
+    <input class="nav-filter" id="nav-filter" type="search" placeholder="搜索文档…" autocomplete="off" aria-label="搜索文档">
+  </label>
+</header>
+<div class="layout with-toc">
+  <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+  <aside class="sidebar" id="sidebar"><nav class="sidebar-nav" aria-label="文档导航"><a class="nav-home" href="../../index.html"><span class="nav-home-icon">⌂</span>文档首页</a><div class="nav-group"><div class="nav-group-title"><span>hzgt</span><span class="nav-count">21</span></div><ul class="nav-list"><li><a class="nav-link" href="../README.html" title="hzgt 文档">索引</a></li><li class="nav-dir"><div class="nav-dir-title">core</div><ul class="nav-list"><li><a class="nav-link" href="../core/autoconfig.html" title="配置：AutoConfig / ConditionalDefault">autoconfig</a></li><li><a class="nav-link" href="../core/cmdline.html" title="命令行：cmdline">cmdline</a></li><li><a class="nav-link" href="../core/CONST.html" title="常量：CONST">CONST</a></li><li><a class="nav-link" href="../core/Decorator.html" title="装饰器：gettime / vargs / dual_support">Decorator</a></li><li><a class="nav-link" href="../core/fileop.html" title="文件：bitconv / getfsize / ensure_file / ensure_suffix / truncate_fname">fileop</a></li><li><a class="nav-link" href="../core/ipss.html" title="网络：getip / get_server_urls">ipss</a></li><li><a class="nav-link" href="../core/log.html" title="日志：set_log">log</a></li><li><a class="nav-link" href="../core/strop.html" title="字符串：pic / restrop">strop</a></li><li><a class="nav-link" href="../core/sysutils.html" title="系统：is_admin / run_cmd">sysutils</a></li><li><a class="nav-link" href="../core/Terminal.html" title="终端画布：TerminalCanvas">Terminal</a></li></ul></li><li class="nav-dir"><div class="nav-dir-title">tools</div><ul class="nav-list"><li class="nav-dir"><div class="nav-dir-title">SQL</div><ul class="nav-list"><li><a class="nav-link" href="SQL/MYSQL.html" title="Mysqlop（MySQL）">MYSQL</a></li><li><a class="nav-link" href="SQL/POSTGRES.html" title="Pgop（PostgreSQL）">POSTGRES</a></li><li><a class="nav-link" href="SQL/sqlhistory.html" title="SQLHistoryRecord 和 SQLHistory 类">sqlhistory</a></li><li><a class="nav-link" href="SQL/SQLITE.html" title="SQLiteop（SQLite）">SQLITE</a></li></ul></li><li><a class="nav-link" href="FileServer.html" title="文件服务：file_server">FileServer</a></li><li><a class="nav-link" href="FTP.html" title="FTP：Ftpserver / Ftpclient">FTP</a></li><li><a class="nav-link" href="INI.html" title="INI：readini / saveini">INI</a></li><li><a class="nav-link active" href="MQTT.html" aria-current="page" title="Mqttop（MQTT）">MQTT</a></li><li><a class="nav-link" href="REGISTER.html" title="注册器：Func_Register / Class_Register">REGISTER</a></li><li><a class="nav-link" href="SMTP.html" title="邮件：Smtpop">SMTP</a></li></ul></li></ul></div></nav></aside>
+  <main class="main" id="content">
+    <nav class="breadcrumb" aria-label="面包屑"><a href="../../index.html">首页</a><span class="crumb-sep">/</span><a href="../README.html">hzgt</a><span class="crumb-sep">/</span><span>tools</span><span class="crumb-sep">/</span><span class="crumb-current">Mqttop（MQTT）</span></nav>
+    <article class="markdown-body"><h1 id="mqttopmqtt">Mqttop（MQTT）<a class="heading-anchor" href="#mqttopmqtt" aria-label="复制锚点">#</a></h1>
+<p><code>from hzgt.tools import Mqttop</code></p>
+<p>基于 paho-mqtt 的封装：连接、发布、订阅、消息缓存、MQTT 5.0 属性。<strong>优先使用字典/JSON 入口</strong>。</p>
+<hr>
+<h2 id="1-构造">1. 构造<a class="heading-anchor" href="#1-构造" aria-label="复制锚点">#</a></h2>
+<h3 id="mqttophost-port-user-passwd-clientid-data_length100-transporttcp-protocol3-loggernone"><code>Mqttop(host, port, user="", passwd="", clientid="", data_length=100, transport="tcp", protocol=3, logger=None)</code><a class="heading-anchor" href="#mqttophost-port-user-passwd-clientid-data_length100-transporttcp-protocol3-loggernone" aria-label="复制锚点">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th class="align-left">参数</th><th class="align-left">类型</th><th class="align-left">默认</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>host</code> / <code>port</code></td><td class="align-left">str / int</td><td class="align-left">—</td><td class="align-left">Broker 地址与端口</td></tr><tr><td class="align-left"><code>user</code> / <code>passwd</code></td><td class="align-left">str</td><td class="align-left"><code>""</code></td><td class="align-left">账号密码（空表示匿名）</td></tr><tr><td class="align-left"><code>clientid</code></td><td class="align-left">str</td><td class="align-left"><code>""</code></td><td class="align-left">客户端 ID；为空时自动生成</td></tr><tr><td class="align-left"><code>data_length</code></td><td class="align-left">int</td><td class="align-left"><code>100</code></td><td class="align-left">每个主题最多缓存多少条消息</td></tr><tr><td class="align-left"><code>transport</code></td><td class="align-left">str</td><td class="align-left"><code>"tcp"</code></td><td class="align-left"><code>"tcp"</code> 或 <code>"websockets"</code></td></tr><tr><td class="align-left"><code>protocol</code></td><td class="align-left">int</td><td class="align-left"><code>3</code></td><td class="align-left"><code>3</code>（MQTT 3.1）、<code>4</code>（3.1.1）、<code>5</code>（5.0）；其他值抛 <code>ValueError</code></td></tr><tr><td class="align-left"><code>logger</code></td><td class="align-left">Logger | None</td><td class="align-left"><code>None</code></td><td class="align-left">不传则内部 <code>set_log("hzgt.mqtt", logs/mqtt)</code></td></tr></tbody></table></div>
+<p>构造不会连接；<code>start()</code> / <code>connect()</code> / <code>from_dict(..., auto_connect=True)</code> 才连接。</p>
+<h3 id="from_dictcfg-auto_connectfalse--from_jsontext-auto_connectfalse"><code>from_dict(cfg, auto_connect=False)</code> / <code>from_json(text, auto_connect=False)</code><a class="heading-anchor" href="#from_dictcfg-auto_connectfalse--from_jsontext-auto_connectfalse" aria-label="复制锚点">#</a></h3>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">cli</span> <span class="o">=</span> <span class="n">Mqttop</span><span class="o">.</span><span class="n">from_dict</span><span class="p">({</span>
+    <span class="s2">&quot;host&quot;</span><span class="p">:</span> <span class="s2">&quot;127.0.0.1&quot;</span><span class="p">,</span> <span class="s2">&quot;port&quot;</span><span class="p">:</span> <span class="mi">1883</span><span class="p">,</span>
+    <span class="s2">&quot;user&quot;</span><span class="p">:</span> <span class="s2">&quot;&quot;</span><span class="p">,</span> <span class="s2">&quot;passwd&quot;</span><span class="p">:</span> <span class="s2">&quot;&quot;</span><span class="p">,</span> <span class="s2">&quot;clientid&quot;</span><span class="p">:</span> <span class="s2">&quot;demo&quot;</span><span class="p">,</span>
+    <span class="s2">&quot;data_length&quot;</span><span class="p">:</span> <span class="mi">100</span><span class="p">,</span> <span class="s2">&quot;transport&quot;</span><span class="p">:</span> <span class="s2">&quot;tcp&quot;</span><span class="p">,</span> <span class="s2">&quot;protocol&quot;</span><span class="p">:</span> <span class="mi">5</span><span class="p">,</span>
+<span class="p">},</span> <span class="n">auto_connect</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<p>字段别名：<code>username</code>→<code>user</code>，<code>password</code>→<code>passwd</code>，<code>client_id</code>→<code>clientid</code>；支持 <code>{"mqtt": {...}}</code> 嵌套。
+<code>auto_connect=True</code> 或配置 <code>"connect": true</code> 时构造后立即 <code>start()</code>。</p>
+<hr>
+<h2 id="2-字典--json-操作入口">2. 字典 / JSON 操作入口<a class="heading-anchor" href="#2-字典--json-操作入口" aria-label="复制锚点">#</a></h2>
+<h3 id="applyspec-raise_on_errorfalse---dict"><code>apply(spec, raise_on_error=False) -&gt; dict</code><a class="heading-anchor" href="#applyspec-raise_on_errorfalse---dict" aria-label="复制锚点">#</a></h3>
+<p>支持的 <code>action</code>：</p>
+<div class="table-wrap"><table><thead><tr><th class="align-left">action</th><th class="align-left">关键字段</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>publish</code> / <code>pub</code></td><td class="align-left"><code>topic</code> <code>json</code> 或 <code>payload</code> <code>qos</code> <code>retain</code> <code>properties</code> <code>bool_log</code></td><td class="align-left">发布；<code>json</code> 会自动 <code>json.dumps</code></td></tr><tr><td class="align-left"><code>subscribe</code></td><td class="align-left"><code>topic</code> <code>func</code> <code>use_cache</code> <code>qos</code> <code>properties</code></td><td class="align-left">订阅</td></tr><tr><td class="align-left"><code>unsubscribe</code></td><td class="align-left"><code>topic</code> <code>properties</code></td><td class="align-left">取消订阅</td></tr><tr><td class="align-left"><code>getdata</code></td><td class="align-left"><code>topic</code> <code>index</code> <code>bool_del</code> <code>bool_all</code> <code>as_dict</code></td><td class="align-left">取缓存</td></tr><tr><td class="align-left"><code>clear_data</code></td><td class="align-left"><code>topic</code></td><td class="align-left">清空缓存</td></tr><tr><td class="align-left"><code>set_will</code></td><td class="align-left"><code>topic</code> <code>payload</code> <code>qos</code> <code>retain</code> <code>properties</code></td><td class="align-left">遗嘱消息</td></tr><tr><td class="align-left"><code>connect</code> / <code>start</code></td><td class="align-left">—</td><td class="align-left">连接</td></tr><tr><td class="align-left"><code>close</code> / <code>disconnect</code></td><td class="align-left">—</td><td class="align-left">断开</td></tr></tbody></table></div>
+<p>返回：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="p">{</span><span class="s2">&quot;ok&quot;</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">&quot;action&quot;</span><span class="p">:</span> <span class="s2">&quot;publish&quot;</span><span class="p">,</span> <span class="s2">&quot;data&quot;</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span> <span class="s2">&quot;count&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">&quot;error&quot;</span><span class="p">:</span> <span class="kc">None</span><span class="p">}</span>
+</code></pre></div>
+<p>失败时 <code>ok=False</code>、<code>error</code> 为信息；默认不抛异常，<code>raise_on_error=True</code> 可恢复抛出。</p>
+<h3 id="示例">示例<a class="heading-anchor" href="#示例" aria-label="复制锚点">#</a></h3>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">cli</span><span class="o">.</span><span class="n">apply</span><span class="p">({</span><span class="s2">&quot;action&quot;</span><span class="p">:</span> <span class="s2">&quot;publish&quot;</span><span class="p">,</span> <span class="s2">&quot;topic&quot;</span><span class="p">:</span> <span class="s2">&quot;demo/temp&quot;</span><span class="p">,</span>
+           <span class="s2">&quot;json&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;value&quot;</span><span class="p">:</span> <span class="mf">25.5</span><span class="p">,</span> <span class="s2">&quot;unit&quot;</span><span class="p">:</span> <span class="s2">&quot;C&quot;</span><span class="p">},</span> <span class="s2">&quot;qos&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">})</span>
+
+<span class="n">cli</span><span class="o">.</span><span class="n">apply</span><span class="p">({</span><span class="s2">&quot;action&quot;</span><span class="p">:</span> <span class="s2">&quot;subscribe&quot;</span><span class="p">,</span> <span class="s2">&quot;topic&quot;</span><span class="p">:</span> <span class="s2">&quot;demo/#&quot;</span><span class="p">,</span> <span class="s2">&quot;qos&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">})</span>
+
+<span class="n">data</span> <span class="o">=</span> <span class="n">cli</span><span class="o">.</span><span class="n">apply</span><span class="p">({</span><span class="s2">&quot;action&quot;</span><span class="p">:</span> <span class="s2">&quot;getdata&quot;</span><span class="p">,</span> <span class="s2">&quot;topic&quot;</span><span class="p">:</span> <span class="s2">&quot;demo/temp&quot;</span><span class="p">,</span>
+                  <span class="s2">&quot;bool_all&quot;</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">&quot;bool_del&quot;</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">&quot;as_dict&quot;</span><span class="p">:</span> <span class="kc">True</span><span class="p">})</span>
+
+<span class="n">cli</span><span class="o">.</span><span class="n">apply</span><span class="p">({</span><span class="s2">&quot;action&quot;</span><span class="p">:</span> <span class="s2">&quot;close&quot;</span><span class="p">})</span>
+</code></pre></div>
+<h3 id="publish_jsontopic-obj-qos0-retainfalse-propertiesnone-bool_logtrue"><code>publish_json(topic, obj, qos=0, retain=False, properties=None, bool_log=True)</code><a class="heading-anchor" href="#publish_jsontopic-obj-qos0-retainfalse-propertiesnone-bool_logtrue" aria-label="复制锚点">#</a></h3>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">cli</span><span class="o">.</span><span class="n">publish_json</span><span class="p">(</span><span class="s2">&quot;demo/temp&quot;</span><span class="p">,</span> <span class="p">{</span><span class="s2">&quot;value&quot;</span><span class="p">:</span> <span class="mi">26</span><span class="p">})</span>
+</code></pre></div>
+<h3 id="publish_messagespec"><code>publish_message(spec)</code><a class="heading-anchor" href="#publish_messagespec" aria-label="复制锚点">#</a></h3>
+<p>与 <code>apply({"action": "publish", **spec})</code> 等价，但可直接传 JSON 字符串：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">cli</span><span class="o">.</span><span class="n">publish_message</span><span class="p">(</span><span class="s1">&#39;{&quot;topic&quot;: &quot;demo/temp&quot;, &quot;json&quot;: {&quot;value&quot;: 27}, &quot;qos&quot;: 1}&#39;</span><span class="p">)</span>
+</code></pre></div>
+<p><code>payload</code> 为 dict/list 时会自动转 JSON；为字符串时原样发布。</p>
+<hr>
+<h2 id="3-方法参考">3. 方法参考<a class="heading-anchor" href="#3-方法参考" aria-label="复制锚点">#</a></h2>
+<h3 id="31-连接">3.1 连接<a class="heading-anchor" href="#31-连接" aria-label="复制锚点">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th class="align-left">方法</th><th class="align-left">返回</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>start()</code></td><td class="align-left">None</td><td class="align-left">启动后台网络线程（非阻塞，重复调用幂等）</td></tr><tr><td class="align-left"><code>connect()</code></td><td class="align-left">None</td><td class="align-left">同 <code>start()</code></td></tr><tr><td class="align-left"><code>close()</code></td><td class="align-left">None</td><td class="align-left">停止网络循环、断开、等待线程退出（≤1s）</td></tr><tr><td class="align-left"><code>disconnect()</code> / <code>reconnect()</code></td><td class="align-left">None</td><td class="align-left">断开 / 重连</td></tr><tr><td class="align-left"><code>bool_con_success</code></td><td class="align-left">bool 属性</td><td class="align-left">当前是否已连接</td></tr></tbody></table></div>
+<p><code>start()</code> 后需等待连接回调；可用 <code>bool_con_success</code> 判断。</p>
+<h3 id="32-发布">3.2 发布<a class="heading-anchor" href="#32-发布" aria-label="复制锚点">#</a></h3>
+<h4 id="publishtopic-msg-qos0-retainfalse-propertiesnone-bool_logtrue"><code>publish(topic, msg, qos=0, retain=False, properties=None, bool_log=True)</code><a class="heading-anchor" href="#publishtopic-msg-qos0-retainfalse-propertiesnone-bool_logtrue" aria-label="复制锚点">#</a></h4>
+<ul>
+<li><code>msg</code>：字符串（内部会按 <code>data_length</code> 编码限制检查）。</li>
+<li><code>properties</code>：MQTT 5.0 属性字典，支持标准名与友好名（如 <code>UserProperty</code>）。</li>
+<li>未连接时消息会进入 paho 队列，不会抛异常。</li>
+</ul>
+<h3 id="33-订阅">3.3 订阅<a class="heading-anchor" href="#33-订阅" aria-label="复制锚点">#</a></h3>
+<h4 id="subscribesubtopic-funcnone-use_cachetrue-qos0-propertiesnone"><code>subscribe(subtopic, func=None, use_cache=True, qos=0, properties=None)</code><a class="heading-anchor" href="#subscribesubtopic-funcnone-use_cachetrue-qos0-propertiesnone" aria-label="复制锚点">#</a></h4>
+<ul>
+<li><code>func=None</code>：消息只进入缓存，通过 <code>getdata()</code> 取。</li>
+<li>自定义 <code>func(client, userdata, msg)</code>：<strong>第三个参数是 <code>MqttMessage</code></strong>，可 <code>topic, payload, qos, retain, properties, timestamp = msg</code> 解包。</li>
+<li><code>use_cache=True</code>：同时写入缓存。</li>
+</ul>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="k">def</span><span class="w"> </span><span class="nf">on_msg</span><span class="p">(</span><span class="n">client</span><span class="p">,</span> <span class="n">userdata</span><span class="p">,</span> <span class="n">msg</span><span class="p">):</span>
+    <span class="n">topic</span><span class="p">,</span> <span class="n">payload</span><span class="p">,</span> <span class="n">qos</span><span class="p">,</span> <span class="n">retain</span><span class="p">,</span> <span class="n">props</span><span class="p">,</span> <span class="n">ts</span> <span class="o">=</span> <span class="n">msg</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">topic</span><span class="p">,</span> <span class="n">payload</span><span class="o">.</span><span class="n">decode</span><span class="p">())</span>
+
+<span class="n">cli</span><span class="o">.</span><span class="n">subscribe</span><span class="p">(</span><span class="s2">&quot;demo/#&quot;</span><span class="p">,</span> <span class="n">func</span><span class="o">=</span><span class="n">on_msg</span><span class="p">,</span> <span class="n">qos</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</code></pre></div>
+<h4 id="unsubscribesubtopic-propertiesnone"><code>unsubscribe(subtopic, properties=None)</code><a class="heading-anchor" href="#unsubscribesubtopic-propertiesnone" aria-label="复制锚点">#</a></h4>
+<h3 id="34-消息缓存">3.4 消息缓存<a class="heading-anchor" href="#34-消息缓存" aria-label="复制锚点">#</a></h3>
+<h4 id="getdatatopicnone-index0-bool_deltrue-bool_allfalse"><code>getdata(topic=None, index=0, bool_del=True, bool_all=False)</code><a class="heading-anchor" href="#getdatatopicnone-index0-bool_deltrue-bool_allfalse" aria-label="复制锚点">#</a></h4>
+<p>四种返回形态（保持不变）：</p>
+<div class="table-wrap"><table><thead><tr><th class="align-left">参数</th><th class="align-left">返回</th></tr></thead><tbody><tr><td class="align-left"><code>topic</code> + <code>bool_all=False</code></td><td class="align-left">单条 <code>MqttMessage</code></td></tr><tr><td class="align-left"><code>topic</code> + <code>bool_all=True</code></td><td class="align-left"><code>List[MqttMessage]</code></td></tr><tr><td class="align-left"><code>topic=None</code> + <code>bool_all=True</code></td><td class="align-left"><code>Dict[主题, List[MqttMessage]]</code></td></tr><tr><td class="align-left"><code>topic=None</code> + <code>bool_all=False</code></td><td class="align-left">抛 <code>ValueError</code></td></tr></tbody></table></div>
+<ul>
+<li><code>bool_del=True</code> 取出后从缓存删除；<code>False</code> 保留。</li>
+<li>返回的是副本，修改不会影响内部缓存。</li>
+</ul>
+<h4 id="clear_datatopicnone"><code>clear_data(topic=None)</code><a class="heading-anchor" href="#clear_datatopicnone" aria-label="复制锚点">#</a></h4>
+<p>清空指定主题或全部缓存。</p>
+<h3 id="35-遗嘱">3.5 遗嘱<a class="heading-anchor" href="#35-遗嘱" aria-label="复制锚点">#</a></h3>
+<h4 id="set_willwill_topic-will_msg-qos0-retainfalse-propertiesnone"><code>set_will(will_topic, will_msg, qos=0, retain=False, properties=None)</code><a class="heading-anchor" href="#set_willwill_topic-will_msg-qos0-retainfalse-propertiesnone" aria-label="复制锚点">#</a></h4>
+<p>需在 <code>start()</code> 之前调用。</p>
+<h3 id="mqttmessage"><code>MqttMessage</code><a class="heading-anchor" href="#mqttmessage" aria-label="复制锚点">#</a></h3>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="nd">@dataclass</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">MqttMessage</span><span class="p">:</span>
+    <span class="n">topic</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">payload</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">]</span>
+    <span class="n">qos</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">retain</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">properties</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">raw_properties</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">timestamp</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="o">...</span>
+</code></pre></div>
+<ul>
+<li>可索引：<code>msg[0]</code>..<code>msg[5]</code>（越界 <code>IndexError</code>）。</li>
+<li>可迭代 / 解包为 6 元组。</li>
+<li><code>len(msg) == 6</code>；<code>msg.as_tuple()</code> 返回 6 元组。</li>
+<li><code>as_dict</code> 转换：<code>_messages_to_dict</code>（<code>apply(..., "as_dict": True)</code> 内部使用），payload 按 UTF-8 解码。</li>
+</ul>
+<hr>
+<h2 id="4-异常">4. 异常<a class="heading-anchor" href="#4-异常" aria-label="复制锚点">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th class="align-left">场景</th><th class="align-left">异常</th></tr></thead><tbody><tr><td class="align-left"><code>protocol</code> 不是 3/4/5</td><td class="align-left"><code>ValueError</code></td></tr><tr><td class="align-left"><code>getdata</code> 参数不明确</td><td class="align-left"><code>ValueError</code></td></tr><tr><td class="align-left">连接/发布失败</td><td class="align-left">paho 异常或返回码，通常不抛</td></tr></tbody></table></div>
+<hr>
+<h2 id="5-行为约定">5. 行为约定<a class="heading-anchor" href="#5-行为约定" aria-label="复制锚点">#</a></h2>
+<ul>
+<li><code>protocol</code> 使用数值 <code>3/4/5</code>；<code>cli.protocol == 5</code> 成立。</li>
+<li>自定义订阅回调的第三个参数是 <code>MqttMessage</code>；可访问 <code>.topic/.payload/.qos/.retain/.properties</code>，需要原始 paho 属性时用 <code>.raw_properties</code>。</li>
+<li><code>getdata</code> 返回缓存副本，修改返回值不影响缓存。</li>
+<li>重复调用 <code>start()</code> 不会新建线程。</li>
+</ul></article>
+    <nav class="pager" aria-label="上下篇导航"><a class="pager-link pager-prev" href="INI.html"><span class="pager-label">上一篇</span><span class="pager-title">INI：readini / saveini</span></a><a class="pager-link pager-next" href="REGISTER.html"><span class="pager-label">下一篇</span><span class="pager-title">注册器：Func_Register / Class_Register</span></a></nav>
+    <footer class="page-footer">hzgt 离线文档 · 由 helpers.py 生成</footer>
+  </main>
+  <aside class="toc" aria-label="本页目录"><div class="toc-inner"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-item toc-level-2"><a class="toc-link" href="#1-构造">1. 构造</a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#mqttophost-port-user-passwd-clientid-data_length100-transporttcp-protocol3-loggernone">Mqttop(host, port, user="", passwd="", clientid="", data_length=100, transport="tcp", protocol=3, logger=None)</a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#from_dictcfg-auto_connectfalse--from_jsontext-auto_connectfalse">from_dict(cfg, auto_connect=False) / from_json(text, auto_connect=False)</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-字典--json-操作入口">2. 字典 / JSON 操作入口</a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#applyspec-raise_on_errorfalse---dict">apply(spec, raise_on_error=False) -&gt; dict</a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#示例">示例</a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#publish_jsontopic-obj-qos0-retainfalse-propertiesnone-bool_logtrue">publish_json(topic, obj, qos=0, retain=False, properties=None, bool_log=True)</a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#publish_messagespec">publish_message(spec)</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-方法参考">3. 方法参考</a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#31-连接">3.1 连接</a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#32-发布">3.2 发布</a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#33-订阅">3.3 订阅</a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#34-消息缓存">3.4 消息缓存</a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#35-遗嘱">3.5 遗嘱</a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#mqttmessage">MqttMessage</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-异常">4. 异常</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-行为约定">5. 行为约定</a></li></ul></div></aside>
+</div>
+<script src="../../assets/app.js" defer></script>
+</body>
+</html>

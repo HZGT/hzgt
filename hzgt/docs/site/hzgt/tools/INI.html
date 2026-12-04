@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>INI：readini / saveini · hzgt 文档</title>
+<meta name="description" content="导入：">
+<link rel="stylesheet" href="../../assets/style.css">
+</head>
+<body>
+<a class="skip-link" href="#content">跳到正文</a>
+<header class="topbar">
+  <button class="icon-btn nav-toggle" id="nav-toggle" type="button" aria-label="打开文档导航" aria-expanded="false">☰</button>
+  <a class="brand" href="../../index.html"><span class="brand-mark">hzgt</span><span class="brand-text">文档</span></a>
+  <div class="topbar-spacer"></div>
+  <label class="nav-filter-wrap">
+    <span class="nav-filter-icon">⌕</span>
+    <input class="nav-filter" id="nav-filter" type="search" placeholder="搜索文档…" autocomplete="off" aria-label="搜索文档">
+  </label>
+</header>
+<div class="layout with-toc">
+  <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+  <aside class="sidebar" id="sidebar"><nav class="sidebar-nav" aria-label="文档导航"><a class="nav-home" href="../../index.html"><span class="nav-home-icon">⌂</span>文档首页</a><div class="nav-group"><div class="nav-group-title"><span>hzgt</span><span class="nav-count">21</span></div><ul class="nav-list"><li><a class="nav-link" href="../README.html" title="hzgt 文档">索引</a></li><li class="nav-dir"><div class="nav-dir-title">core</div><ul class="nav-list"><li><a class="nav-link" href="../core/autoconfig.html" title="配置：AutoConfig / ConditionalDefault">autoconfig</a></li><li><a class="nav-link" href="../core/cmdline.html" title="命令行：cmdline">cmdline</a></li><li><a class="nav-link" href="../core/CONST.html" title="常量：CONST">CONST</a></li><li><a class="nav-link" href="../core/Decorator.html" title="装饰器：gettime / vargs / dual_support">Decorator</a></li><li><a class="nav-link" href="../core/fileop.html" title="文件：bitconv / getfsize / ensure_file / ensure_suffix / truncate_fname">fileop</a></li><li><a class="nav-link" href="../core/ipss.html" title="网络：getip / get_server_urls">ipss</a></li><li><a class="nav-link" href="../core/log.html" title="日志：set_log">log</a></li><li><a class="nav-link" href="../core/strop.html" title="字符串：pic / restrop">strop</a></li><li><a class="nav-link" href="../core/sysutils.html" title="系统：is_admin / run_cmd">sysutils</a></li><li><a class="nav-link" href="../core/Terminal.html" title="终端画布：TerminalCanvas">Terminal</a></li></ul></li><li class="nav-dir"><div class="nav-dir-title">tools</div><ul class="nav-list"><li class="nav-dir"><div class="nav-dir-title">SQL</div><ul class="nav-list"><li><a class="nav-link" href="SQL/MYSQL.html" title="Mysqlop（MySQL）">MYSQL</a></li><li><a class="nav-link" href="SQL/POSTGRES.html" title="Pgop（PostgreSQL）">POSTGRES</a></li><li><a class="nav-link" href="SQL/sqlhistory.html" title="SQLHistoryRecord 和 SQLHistory 类">sqlhistory</a></li><li><a class="nav-link" href="SQL/SQLITE.html" title="SQLiteop（SQLite）">SQLITE</a></li></ul></li><li><a class="nav-link" href="FileServer.html" title="文件服务：file_server">FileServer</a></li><li><a class="nav-link" href="FTP.html" title="FTP：Ftpserver / Ftpclient">FTP</a></li><li><a class="nav-link active" href="INI.html" aria-current="page" title="INI：readini / saveini">INI</a></li><li><a class="nav-link" href="MQTT.html" title="Mqttop（MQTT）">MQTT</a></li><li><a class="nav-link" href="REGISTER.html" title="注册器：Func_Register / Class_Register">REGISTER</a></li><li><a class="nav-link" href="SMTP.html" title="邮件：Smtpop">SMTP</a></li></ul></li></ul></div></nav></aside>
+  <main class="main" id="content">
+    <nav class="breadcrumb" aria-label="面包屑"><a href="../../index.html">首页</a><span class="crumb-sep">/</span><a href="../README.html">hzgt</a><span class="crumb-sep">/</span><span>tools</span><span class="crumb-sep">/</span><span class="crumb-current">INI：readini / saveini</span></nav>
+    <article class="markdown-body"><h1 id="inireadini--saveini">INI：<code>readini</code> / <code>saveini</code><a class="heading-anchor" href="#inireadini--saveini" aria-label="复制锚点">#</a></h1>
+<blockquote><p>配置读取的推荐路径是 <code>.env</code> + <a href="../core/autoconfig.html"><code>AutoConfig</code></a>；
+本页的 INI 读写能力仍然保留，适合已有 INI 文件的场景。</p></blockquote>
+<p>导入：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">readini</span><span class="p">,</span> <span class="n">saveini</span>
+</code></pre></div>
+<h2 id="readini"><code>readini</code><a class="heading-anchor" href="#readini" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">readini</span><span class="p">(</span><span class="n">inifile</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">&quot;utf-8&quot;</span><span class="p">,</span> <span class="n">expand_env</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span>
+</code></pre></div>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">readini</span>
+
+<span class="n">cfg</span> <span class="o">=</span> <span class="n">readini</span><span class="p">(</span><span class="s2">&quot;./config.ini&quot;</span><span class="p">)</span>
+<span class="c1"># {&quot;section&quot;: {&quot;key&quot;: value}}</span>
+</code></pre></div>
+<ul>
+<li>返回嵌套字典 <code>{section: {key: value}}</code>；</li>
+<li>数字自动转换为 <code>int</code>/<code>float</code>，其余保持字符串；</li>
+<li>段名、键名保持文件中的大小写（<code>ConfigParser</code> 默认键名小写）；</li>
+<li>文件不存在时抛 <code>FileNotFoundError</code>；</li>
+<li><code>expand_env=True</code> 时展开值中的 <code>${VAR}</code> / <code>%VAR%</code> 环境变量占位符。</li>
+</ul>
+<p>敏感值建议在 INI 中写成占位符：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">ini</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-ini"><span class="k">[MYSQL]</span>
+<span class="na">host</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">127.0.0.1</span>
+<span class="na">port</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">3306</span>
+<span class="na">user</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">root</span>
+<span class="na">passwd</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">${HZGT_MYSQL_PASSWORD}</span>
+<span class="na">database</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">demo</span>
+</code></pre></div>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">&quot;HZGT_MYSQL_PASSWORD&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="s2">&quot;******&quot;</span>
+
+<span class="n">cfg</span> <span class="o">=</span> <span class="n">readini</span><span class="p">(</span><span class="s2">&quot;u.ini&quot;</span><span class="p">,</span> <span class="n">expand_env</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">cfg</span><span class="p">[</span><span class="s2">&quot;MYSQL&quot;</span><span class="p">][</span><span class="s2">&quot;passwd&quot;</span><span class="p">]</span>   <span class="c1"># 已替换为环境变量值</span>
+</code></pre></div>
+<p>默认 <code>expand_env=False</code>，避免改变既有 INI 中对 <code>$</code> 字符的字面使用。</p>
+<p>读取后：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">cfg</span> <span class="o">=</span> <span class="n">readini</span><span class="p">(</span><span class="s2">&quot;u.ini&quot;</span><span class="p">,</span> <span class="n">expand_env</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">cfg</span><span class="p">[</span><span class="s2">&quot;MYSQL&quot;</span><span class="p">][</span><span class="s2">&quot;port&quot;</span><span class="p">]</span>      <span class="c1"># 3306（int）</span>
+<span class="n">cfg</span><span class="p">[</span><span class="s2">&quot;MYSQL&quot;</span><span class="p">][</span><span class="s2">&quot;database&quot;</span><span class="p">]</span>  <span class="c1"># &quot;demo&quot;</span>
+</code></pre></div>
+<h2 id="saveini"><code>saveini</code><a class="heading-anchor" href="#saveini" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">saveini</span><span class="p">(</span><span class="n">savename</span><span class="p">,</span> <span class="n">iniconfig</span><span class="p">,</span> <span class="n">section_prefix</span><span class="o">=</span><span class="s2">&quot;&quot;</span><span class="p">,</span> <span class="n">bool_space</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">encoding</span><span class="o">=</span><span class="s2">&quot;utf-8&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">saveini</span>
+
+<span class="n">saveini</span><span class="p">(</span><span class="s2">&quot;./out&quot;</span><span class="p">,</span> <span class="p">{</span><span class="s2">&quot;section&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;key&quot;</span><span class="p">:</span> <span class="s2">&quot;value&quot;</span><span class="p">}})</span>   <span class="c1"># 自动补 .ini</span>
+</code></pre></div>
+<ul>
+<li><code>savename</code> 没有扩展名时自动补 <code>.ini</code>；</li>
+<li><code>section_prefix</code>：给 section 加前缀；</li>
+<li><code>bool_space=True</code> 时写成 <code>key = value</code> 带空格。</li>
+</ul>
+<h2 id="用-ini-建对象保留能力">用 INI 建对象（保留能力）<a class="heading-anchor" href="#用-ini-建对象保留能力" aria-label="复制锚点">#</a></h2>
+<p><code>readini()</code> 的结果可以直接交给数据库 / MQTT 入口，段名大小写不敏感：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">readini</span><span class="p">,</span> <span class="n">Mysqlop</span><span class="p">,</span> <span class="n">Pgop</span><span class="p">,</span> <span class="n">Mqttop</span>
+
+<span class="n">cfg</span> <span class="o">=</span> <span class="n">readini</span><span class="p">(</span><span class="s2">&quot;u.ini&quot;</span><span class="p">)</span>
+
+<span class="n">mysql</span> <span class="o">=</span> <span class="n">Mysqlop</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">cfg</span><span class="p">)</span>   <span class="c1"># 自动取 [MYSQL]</span>
+<span class="n">pg</span> <span class="o">=</span> <span class="n">Pgop</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">cfg</span><span class="p">)</span>         <span class="c1"># 自动取 [PGSQL] / [POSTGRES] / [PG]</span>
+<span class="n">mqtt</span> <span class="o">=</span> <span class="n">Mqttop</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">cfg</span><span class="p">)</span>     <span class="c1"># 自动取 [MQTT]</span>
+</code></pre></div>
+<p>需要连接时：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">mysql</span> <span class="o">=</span> <span class="n">Mysqlop</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span> <span class="n">connect</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">pg</span> <span class="o">=</span> <span class="n">Pgop</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span> <span class="n">connect</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">mqtt</span> <span class="o">=</span> <span class="n">Mqttop</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span> <span class="n">auto_connect</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<p>键名兼容 <code>passwd</code> / <code>password</code>、<code>user</code> / <code>username</code>、<code>database</code> / <code>db</code>；
+<code>port</code>、<code>protocol</code> 等字符串会按入口类型自动转成 <code>int</code>。</p>
+<p>也可以显式指定段：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">mysql</span> <span class="o">=</span> <span class="n">Mysqlop</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">cfg</span><span class="p">[</span><span class="s2">&quot;MYSQL&quot;</span><span class="p">],</span> <span class="n">connect</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<h2 id="往返">往返<a class="heading-anchor" href="#往返" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">cfg</span> <span class="o">=</span> <span class="n">readini</span><span class="p">(</span><span class="s2">&quot;config.ini&quot;</span><span class="p">)</span>
+<span class="n">saveini</span><span class="p">(</span><span class="s2">&quot;config_copy&quot;</span><span class="p">,</span> <span class="n">cfg</span><span class="p">)</span>
+</code></pre></div></article>
+    <nav class="pager" aria-label="上下篇导航"><a class="pager-link pager-prev" href="FTP.html"><span class="pager-label">上一篇</span><span class="pager-title">FTP：Ftpserver / Ftpclient</span></a><a class="pager-link pager-next" href="MQTT.html"><span class="pager-label">下一篇</span><span class="pager-title">Mqttop（MQTT）</span></a></nav>
+    <footer class="page-footer">hzgt 离线文档 · 由 helpers.py 生成</footer>
+  </main>
+  <aside class="toc" aria-label="本页目录"><div class="toc-inner"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-item toc-level-2"><a class="toc-link" href="#readini">readini</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#saveini">saveini</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#用-ini-建对象保留能力">用 INI 建对象（保留能力）</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#往返">往返</a></li></ul></div></aside>
+</div>
+<script src="../../assets/app.js" defer></script>
+</body>
+</html>

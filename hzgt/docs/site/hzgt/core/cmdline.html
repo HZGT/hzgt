@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>命令行：cmdline · hzgt 文档</title>
+<meta name="description" content="模块位置：hzgt/cmdline.py。发布名与入口点保持现状，安装后命令名为 hzgt：">
+<link rel="stylesheet" href="../../assets/style.css">
+</head>
+<body>
+<a class="skip-link" href="#content">跳到正文</a>
+<header class="topbar">
+  <button class="icon-btn nav-toggle" id="nav-toggle" type="button" aria-label="打开文档导航" aria-expanded="false">☰</button>
+  <a class="brand" href="../../index.html"><span class="brand-mark">hzgt</span><span class="brand-text">文档</span></a>
+  <div class="topbar-spacer"></div>
+  <label class="nav-filter-wrap">
+    <span class="nav-filter-icon">⌕</span>
+    <input class="nav-filter" id="nav-filter" type="search" placeholder="搜索文档…" autocomplete="off" aria-label="搜索文档">
+  </label>
+</header>
+<div class="layout with-toc">
+  <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+  <aside class="sidebar" id="sidebar"><nav class="sidebar-nav" aria-label="文档导航"><a class="nav-home" href="../../index.html"><span class="nav-home-icon">⌂</span>文档首页</a><div class="nav-group"><div class="nav-group-title"><span>hzgt</span><span class="nav-count">21</span></div><ul class="nav-list"><li><a class="nav-link" href="../README.html" title="hzgt 文档">索引</a></li><li class="nav-dir"><div class="nav-dir-title">core</div><ul class="nav-list"><li><a class="nav-link" href="autoconfig.html" title="配置：AutoConfig / ConditionalDefault">autoconfig</a></li><li><a class="nav-link active" href="cmdline.html" aria-current="page" title="命令行：cmdline">cmdline</a></li><li><a class="nav-link" href="CONST.html" title="常量：CONST">CONST</a></li><li><a class="nav-link" href="Decorator.html" title="装饰器：gettime / vargs / dual_support">Decorator</a></li><li><a class="nav-link" href="fileop.html" title="文件：bitconv / getfsize / ensure_file / ensure_suffix / truncate_fname">fileop</a></li><li><a class="nav-link" href="ipss.html" title="网络：getip / get_server_urls">ipss</a></li><li><a class="nav-link" href="log.html" title="日志：set_log">log</a></li><li><a class="nav-link" href="strop.html" title="字符串：pic / restrop">strop</a></li><li><a class="nav-link" href="sysutils.html" title="系统：is_admin / run_cmd">sysutils</a></li><li><a class="nav-link" href="Terminal.html" title="终端画布：TerminalCanvas">Terminal</a></li></ul></li><li class="nav-dir"><div class="nav-dir-title">tools</div><ul class="nav-list"><li class="nav-dir"><div class="nav-dir-title">SQL</div><ul class="nav-list"><li><a class="nav-link" href="../tools/SQL/MYSQL.html" title="Mysqlop（MySQL）">MYSQL</a></li><li><a class="nav-link" href="../tools/SQL/POSTGRES.html" title="Pgop（PostgreSQL）">POSTGRES</a></li><li><a class="nav-link" href="../tools/SQL/sqlhistory.html" title="SQLHistoryRecord 和 SQLHistory 类">sqlhistory</a></li><li><a class="nav-link" href="../tools/SQL/SQLITE.html" title="SQLiteop（SQLite）">SQLITE</a></li></ul></li><li><a class="nav-link" href="../tools/FileServer.html" title="文件服务：file_server">FileServer</a></li><li><a class="nav-link" href="../tools/FTP.html" title="FTP：Ftpserver / Ftpclient">FTP</a></li><li><a class="nav-link" href="../tools/INI.html" title="INI：readini / saveini">INI</a></li><li><a class="nav-link" href="../tools/MQTT.html" title="Mqttop（MQTT）">MQTT</a></li><li><a class="nav-link" href="../tools/REGISTER.html" title="注册器：Func_Register / Class_Register">REGISTER</a></li><li><a class="nav-link" href="../tools/SMTP.html" title="邮件：Smtpop">SMTP</a></li></ul></li></ul></div></nav></aside>
+  <main class="main" id="content">
+    <nav class="breadcrumb" aria-label="面包屑"><a href="../../index.html">首页</a><span class="crumb-sep">/</span><a href="../README.html">hzgt</a><span class="crumb-sep">/</span><span>core</span><span class="crumb-sep">/</span><span class="crumb-current">命令行：cmdline</span></nav>
+    <article class="markdown-body"><h1 id="命令行cmdline">命令行：<code>cmdline</code><a class="heading-anchor" href="#命令行cmdline" aria-label="复制锚点">#</a></h1>
+<p>模块位置：<code>hzgt/cmdline.py</code>。发布名与入口点保持现状，安装后命令名为 <code>hzgt</code>：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>--help
+hzgt<span class="w"> </span>-v
+</code></pre></div>
+<blockquote><p><code>cmdline.py</code> 位于包根目录而不是 <code>core/</code>，因为它编排的是 <code>tools</code> 侧能力（FTP、文件服务）
+与 <code>core.ipss</code>，属于统一入口而不是基础工具；文档放在 core 分组仅为了与“基础入口”一起查阅。</p></blockquote>
+<h2 id="子命令">子命令<a class="heading-anchor" href="#子命令" aria-label="复制锚点">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th class="align-left">命令</th><th class="align-left">作用</th></tr></thead><tbody><tr><td class="align-left"><code>hzgt ftps</code></td><td class="align-left">启动 FTP 服务端</td></tr><tr><td class="align-left"><code>hzgt fs</code></td><td class="align-left">启动文件服务器</td></tr><tr><td class="align-left"><code>hzgt ips</code></td><td class="align-left">输出本机网络接口地址</td></tr><tr><td class="align-left"><code>hzgt demos</code></td><td class="align-left">运行示例程序（如 TerminalCanvas 演示）</td></tr><tr><td class="align-left"><code>hzgt install</code></td><td class="align-left">把可选依赖安装到当前 Python 环境</td></tr></tbody></table></div>
+<p>全局选项：</p>
+<div class="table-wrap"><table><thead><tr><th class="align-left">选项</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>-h</code> / <code>--help</code></td><td class="align-left">帮助</td></tr><tr><td class="align-left"><code>-v</code> / <code>--version</code></td><td class="align-left">显示版本后退出</td></tr></tbody></table></div>
+<h2 id="hzgt-ftps"><code>hzgt ftps</code><a class="heading-anchor" href="#hzgt-ftps" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>ftps<span class="w"> </span><span class="o">[</span>DIRECTORY<span class="o">]</span><span class="w"> </span><span class="o">[</span>-r<span class="w"> </span>RES<span class="o">]</span><span class="w"> </span><span class="o">[</span>-p<span class="w"> </span>PORT<span class="o">]</span><span class="w"> </span><span class="o">[</span>-pe<span class="w"> </span>PERM<span class="o">]</span><span class="w"> </span><span class="o">[</span>-u<span class="w"> </span>USER<span class="o">]</span><span class="w"> </span><span class="o">[</span>-pw<span class="w"> </span>PASSWORD<span class="o">]</span>
+<span class="w">          </span><span class="o">[</span>-rl<span class="w"> </span>READ_LIMIT<span class="o">]</span><span class="w"> </span><span class="o">[</span>-wl<span class="w"> </span>WRITE_LIMIT<span class="o">]</span>
+</code></pre></div>
+<div class="table-wrap"><table><thead><tr><th class="align-left">参数/选项</th><th class="align-left">默认</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>DIRECTORY</code></td><td class="align-left">当前目录</td><td class="align-left">FTP 主目录</td></tr><tr><td class="align-left"><code>-r/--res</code></td><td class="align-left">本机局域网 IPv4</td><td class="align-left">监听地址</td></tr><tr><td class="align-left"><code>-p/--port</code></td><td class="align-left"><code>5001</code></td><td class="align-left">监听端口</td></tr><tr><td class="align-left"><code>-pe/--perm</code></td><td class="align-left"><code>elradfmwMT</code></td><td class="align-left">权限串</td></tr><tr><td class="align-left"><code>-u/--user</code></td><td class="align-left">当前用户名</td><td class="align-left">登录用户</td></tr><tr><td class="align-left"><code>-pw/--password</code></td><td class="align-left">当前用户名</td><td class="align-left">登录密码</td></tr><tr><td class="align-left"><code>-rl/--read-limit</code></td><td class="align-left"><code>20</code></td><td class="align-left">读取限速（MB/s）</td></tr><tr><td class="align-left"><code>-wl/--write-limit</code></td><td class="align-left"><code>20</code></td><td class="align-left">写入限速（MB/s）</td></tr></tbody></table></div>
+<p>权限位：<code>e</code> 切目录、<code>l</code> 列表、<code>r</code> 下载、<code>a</code> 追加、<code>d</code> 删除、<code>f</code> 重命名、<code>m</code> 建目录、
+<code>w</code> 上传、<code>M</code> 改权限、<code>T</code> 改修改时间。</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>ftps<span class="w"> </span>./share<span class="w"> </span>-p<span class="w"> </span><span class="m">2121</span><span class="w"> </span>-u<span class="w"> </span>demo<span class="w"> </span>-pw<span class="w"> </span>demo
+</code></pre></div>
+<h2 id="hzgt-fs"><code>hzgt fs</code><a class="heading-anchor" href="#hzgt-fs" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>fs<span class="w"> </span><span class="o">[</span>DIRECTORY<span class="o">]</span><span class="w"> </span><span class="o">[</span>-r<span class="w"> </span>RES<span class="o">]</span><span class="w"> </span><span class="o">[</span>-p<span class="w"> </span>PORT<span class="o">]</span>
+</code></pre></div>
+<div class="table-wrap"><table><thead><tr><th class="align-left">参数/选项</th><th class="align-left">默认</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>DIRECTORY</code></td><td class="align-left">当前目录</td><td class="align-left">共享目录</td></tr><tr><td class="align-left"><code>-r/--res</code></td><td class="align-left">本机局域网 IPv4</td><td class="align-left">监听地址；也可传 <code>hzgt ips</code> 列表的索引（负数用 <code>-- -1</code>）</td></tr><tr><td class="align-left"><code>-p/--port</code></td><td class="align-left"><code>9090</code></td><td class="align-left">监听端口</td></tr></tbody></table></div>
+<div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>fs<span class="w"> </span>./share<span class="w"> </span>-p<span class="w"> </span><span class="m">9090</span>
+hzgt<span class="w"> </span>fs<span class="w"> </span>./share<span class="w"> </span>-r<span class="w"> </span><span class="m">0</span>
+</code></pre></div>
+<h2 id="hzgt-ips"><code>hzgt ips</code><a class="heading-anchor" href="#hzgt-ips" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>ips<span class="w"> </span><span class="o">[</span>INDEX<span class="o">]</span><span class="w"> </span><span class="o">[</span>-d<span class="o">]</span><span class="w"> </span><span class="o">[</span>-f<span class="w"> </span><span class="o">{</span>ipv4,ipv6,mac,all<span class="o">}]</span><span class="w"> </span><span class="o">[</span>--no-mac<span class="o">]</span><span class="w"> </span><span class="o">[</span>-t<span class="o">]</span><span class="w"> </span><span class="o">[</span>-j<span class="o">]</span>
+</code></pre></div>
+<div class="table-wrap"><table><thead><tr><th class="align-left">参数/选项</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>INDEX</code></td><td class="align-left">取第 N 个接口；负数索引写作 <code>hzgt ips -- -1</code></td></tr><tr><td class="align-left"><code>-d/--details</code></td><td class="align-left">显示接口名与地址明细</td></tr><tr><td class="align-left"><code>-f/--family</code></td><td class="align-left">筛选 <code>ipv4</code> / <code>ipv6</code> / <code>mac</code> / <code>all</code>，默认 <code>all</code></td></tr><tr><td class="align-left"><code>--no-mac</code></td><td class="align-left"><code>family=all</code> 时不显示 MAC</td></tr><tr><td class="align-left"><code>-t/--table</code></td><td class="align-left">表格输出（自动启用详情）</td></tr><tr><td class="align-left"><code>-j/--j</code></td><td class="align-left">JSON 输出（适合程序处理）</td></tr></tbody></table></div>
+<p>示例：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>ips<span class="w">                  </span><span class="c1"># 所有 IP</span>
+hzgt<span class="w"> </span>ips<span class="w"> </span><span class="m">0</span><span class="w">                </span><span class="c1"># 第一个 IP</span>
+hzgt<span class="w"> </span>ips<span class="w"> </span>--<span class="w"> </span>-1<span class="w">            </span><span class="c1"># 最后一个 IP</span>
+hzgt<span class="w"> </span>ips<span class="w"> </span>-f<span class="w"> </span>ipv4<span class="w">          </span><span class="c1"># 只看 IPv4</span>
+hzgt<span class="w"> </span>ips<span class="w"> </span>-t<span class="w">               </span><span class="c1"># 表格详情</span>
+hzgt<span class="w"> </span>ips<span class="w"> </span>-j<span class="w"> </span>-f<span class="w"> </span>ipv4<span class="w"> </span>--<span class="w"> </span>-1<span class="w"> </span><span class="c1"># JSON + 只取 IPv4 最后一个</span>
+</code></pre></div>
+<blockquote><p>选项必须放在 <code>--</code> 之前：正确写法 <code>hzgt ips -j -- -1</code>，错误写法 <code>hzgt ips -- -1 -j</code>。</p></blockquote>
+<h2 id="hzgt-demos"><code>hzgt demos</code><a class="heading-anchor" href="#hzgt-demos" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>demos<span class="w">                       </span><span class="c1"># 列出可用 demo</span>
+hzgt<span class="w"> </span>demos<span class="w"> </span>terminal<span class="w">              </span><span class="c1"># TerminalCanvas 面板演示（Ctrl+C 退出）</span>
+hzgt<span class="w"> </span>demos<span class="w"> </span>terminal<span class="w"> </span>--diagnose<span class="w">   </span><span class="c1"># 只看终端环境诊断</span>
+</code></pre></div>
+<p>在 <code>hzgt/demos/</code> 下新增一个模块并定义 <code>run(argv=None)</code>，命令会自动出现，
+无需修改 <code>cmdline.py</code>。例如新增 <code>hzgt/demos/echo.py</code> 后即可运行 <code>hzgt demos echo</code>。</p>
+<h2 id="hzgt-install"><code>hzgt install</code><a class="heading-anchor" href="#hzgt-install" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>install<span class="w"> </span><span class="o">[</span>EXTRA<span class="o">]</span><span class="w"> </span><span class="o">[</span>-n/--dry-run<span class="o">]</span>
+</code></pre></div>
+<p>把可选依赖安装到<strong>当前解释器</strong>（执行 <code>sys.executable -m pip install ...</code>），
+依赖定义与 <code>setup.py</code> 共用 <code>hzgt/__version/_extras.py</code>。</p>
+<div class="table-wrap"><table><thead><tr><th class="align-left">EXTRA</th><th class="align-left">内容</th></tr></thead><tbody><tr><td class="align-left"><code>mysql</code></td><td class="align-left">PyMySQL + cryptography</td></tr><tr><td class="align-left"><code>pg</code></td><td class="align-left">psycopg v3</td></tr><tr><td class="align-left"><code>pg2</code></td><td class="align-left">psycopg2</td></tr><tr><td class="align-left"><code>mqtt</code></td><td class="align-left">paho-mqtt</td></tr><tr><td class="align-left"><code>ftp</code></td><td class="align-left">pyftpdlib</td></tr><tr><td class="align-left"><code>all</code></td><td class="align-left">上述运行库合集</td></tr></tbody></table></div>
+<div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>install<span class="w"> </span>mysql
+hzgt<span class="w"> </span>install<span class="w"> </span>all<span class="w"> </span>--dry-run<span class="w">   </span><span class="c1"># 只查看会执行的命令</span>
+</code></pre></div></article>
+    <nav class="pager" aria-label="上下篇导航"><a class="pager-link pager-prev" href="autoconfig.html"><span class="pager-label">上一篇</span><span class="pager-title">配置：AutoConfig / ConditionalDefault</span></a><a class="pager-link pager-next" href="CONST.html"><span class="pager-label">下一篇</span><span class="pager-title">常量：CONST</span></a></nav>
+    <footer class="page-footer">hzgt 离线文档 · 由 helpers.py 生成</footer>
+  </main>
+  <aside class="toc" aria-label="本页目录"><div class="toc-inner"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-item toc-level-2"><a class="toc-link" href="#子命令">子命令</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#hzgt-ftps">hzgt ftps</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#hzgt-fs">hzgt fs</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#hzgt-ips">hzgt ips</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#hzgt-demos">hzgt demos</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#hzgt-install">hzgt install</a></li></ul></div></aside>
+</div>
+<script src="../../assets/app.js" defer></script>
+</body>
+</html>

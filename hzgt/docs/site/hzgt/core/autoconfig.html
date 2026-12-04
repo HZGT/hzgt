@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>配置：AutoConfig / ConditionalDefault · hzgt 文档</title>
+<meta name="description" content="导入：">
+<link rel="stylesheet" href="../../assets/style.css">
+</head>
+<body>
+<a class="skip-link" href="#content">跳到正文</a>
+<header class="topbar">
+  <button class="icon-btn nav-toggle" id="nav-toggle" type="button" aria-label="打开文档导航" aria-expanded="false">☰</button>
+  <a class="brand" href="../../index.html"><span class="brand-mark">hzgt</span><span class="brand-text">文档</span></a>
+  <div class="topbar-spacer"></div>
+  <label class="nav-filter-wrap">
+    <span class="nav-filter-icon">⌕</span>
+    <input class="nav-filter" id="nav-filter" type="search" placeholder="搜索文档…" autocomplete="off" aria-label="搜索文档">
+  </label>
+</header>
+<div class="layout with-toc">
+  <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+  <aside class="sidebar" id="sidebar"><nav class="sidebar-nav" aria-label="文档导航"><a class="nav-home" href="../../index.html"><span class="nav-home-icon">⌂</span>文档首页</a><div class="nav-group"><div class="nav-group-title"><span>hzgt</span><span class="nav-count">21</span></div><ul class="nav-list"><li><a class="nav-link" href="../README.html" title="hzgt 文档">索引</a></li><li class="nav-dir"><div class="nav-dir-title">core</div><ul class="nav-list"><li><a class="nav-link active" href="autoconfig.html" aria-current="page" title="配置：AutoConfig / ConditionalDefault">autoconfig</a></li><li><a class="nav-link" href="cmdline.html" title="命令行：cmdline">cmdline</a></li><li><a class="nav-link" href="CONST.html" title="常量：CONST">CONST</a></li><li><a class="nav-link" href="Decorator.html" title="装饰器：gettime / vargs / dual_support">Decorator</a></li><li><a class="nav-link" href="fileop.html" title="文件：bitconv / getfsize / ensure_file / ensure_suffix / truncate_fname">fileop</a></li><li><a class="nav-link" href="ipss.html" title="网络：getip / get_server_urls">ipss</a></li><li><a class="nav-link" href="log.html" title="日志：set_log">log</a></li><li><a class="nav-link" href="strop.html" title="字符串：pic / restrop">strop</a></li><li><a class="nav-link" href="sysutils.html" title="系统：is_admin / run_cmd">sysutils</a></li><li><a class="nav-link" href="Terminal.html" title="终端画布：TerminalCanvas">Terminal</a></li></ul></li><li class="nav-dir"><div class="nav-dir-title">tools</div><ul class="nav-list"><li class="nav-dir"><div class="nav-dir-title">SQL</div><ul class="nav-list"><li><a class="nav-link" href="../tools/SQL/MYSQL.html" title="Mysqlop（MySQL）">MYSQL</a></li><li><a class="nav-link" href="../tools/SQL/POSTGRES.html" title="Pgop（PostgreSQL）">POSTGRES</a></li><li><a class="nav-link" href="../tools/SQL/sqlhistory.html" title="SQLHistoryRecord 和 SQLHistory 类">sqlhistory</a></li><li><a class="nav-link" href="../tools/SQL/SQLITE.html" title="SQLiteop（SQLite）">SQLITE</a></li></ul></li><li><a class="nav-link" href="../tools/FileServer.html" title="文件服务：file_server">FileServer</a></li><li><a class="nav-link" href="../tools/FTP.html" title="FTP：Ftpserver / Ftpclient">FTP</a></li><li><a class="nav-link" href="../tools/INI.html" title="INI：readini / saveini">INI</a></li><li><a class="nav-link" href="../tools/MQTT.html" title="Mqttop（MQTT）">MQTT</a></li><li><a class="nav-link" href="../tools/REGISTER.html" title="注册器：Func_Register / Class_Register">REGISTER</a></li><li><a class="nav-link" href="../tools/SMTP.html" title="邮件：Smtpop">SMTP</a></li></ul></li></ul></div></nav></aside>
+  <main class="main" id="content">
+    <nav class="breadcrumb" aria-label="面包屑"><a href="../../index.html">首页</a><span class="crumb-sep">/</span><a href="../README.html">hzgt</a><span class="crumb-sep">/</span><span>core</span><span class="crumb-sep">/</span><span class="crumb-current">配置：AutoConfig / ConditionalDefault</span></nav>
+    <article class="markdown-body"><h1 id="配置autoconfig--conditionaldefault">配置：<code>AutoConfig</code> / <code>ConditionalDefault</code><a class="heading-anchor" href="#配置autoconfig--conditionaldefault" aria-label="复制锚点">#</a></h1>
+<p>导入：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoConfig</span><span class="p">,</span> <span class="n">ConditionalDefault</span>
+</code></pre></div>
+<h2 id="autoconfig"><code>AutoConfig</code><a class="heading-anchor" href="#autoconfig" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">AutoConfig</span><span class="p">(</span><span class="n">envpath</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">env_override</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+</code></pre></div>
+<p>子类用类型注解声明配置项，实例化时按「环境变量 &gt; 关键字参数 &gt; 默认值」读取并自动转换类型
+（<code>env_override=False</code> 时改为「关键字参数 &gt; 环境变量 &gt; 默认值」）。属性名必须与环境变量 /
+<code>.env</code> 中的键名完全一致（区分大小写）。</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoConfig</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">List</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Config</span><span class="p">(</span><span class="n">AutoConfig</span><span class="p">):</span>
+    <span class="n">API_KEY</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">BASE_URL</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;https://api.example.com&quot;</span>
+    <span class="n">TIMEOUT</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">30</span>
+    <span class="n">HOSTS</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+
+<span class="n">cfg</span> <span class="o">=</span> <span class="n">Config</span><span class="p">(</span><span class="n">API_KEY</span><span class="o">=</span><span class="s2">&quot;demo&quot;</span><span class="p">,</span> <span class="n">BASE_URL</span><span class="o">=</span><span class="s2">&quot;http://localhost:8000&quot;</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">cfg</span><span class="o">.</span><span class="n">API_KEY</span><span class="p">,</span> <span class="n">cfg</span><span class="o">.</span><span class="n">TIMEOUT</span><span class="p">)</span>
+</code></pre></div>
+<div class="table-wrap"><table><thead><tr><th class="align-left">参数</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>envpath</code></td><td class="align-left"><code>.env</code> 文件路径；默认取主脚本（<code>sys.argv[0]</code>）所在目录下的 <code>.env</code></td></tr><tr><td class="align-left"><code>env_override</code></td><td class="align-left">为 <code>True</code>（默认）时环境变量优先于关键字参数；为 <code>False</code> 时关键字参数优先</td></tr><tr><td class="align-left"><code>**kwargs</code></td><td class="align-left">直接传入的配置值</td></tr></tbody></table></div>
+<p>支持类型：<code>str/int/float/bool/List/Dict/Set/Tuple/Union/Optional/嵌套 AutoConfig</code>、JSON 值。</p>
+<p>布尔真值：<code>true/t/yes/y/1/on</code>；假值：<code>false/f/no/n/0/off</code>。</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">&quot;TIMEOUT&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="s2">&quot;60&quot;</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Config</span><span class="p">(</span><span class="n">AutoConfig</span><span class="p">):</span>
+    <span class="n">TIMEOUT</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">30</span>
+
+<span class="n">Config</span><span class="p">()</span><span class="o">.</span><span class="n">TIMEOUT</span>                               <span class="c1"># 60</span>
+<span class="n">Config</span><span class="p">(</span><span class="n">TIMEOUT</span><span class="o">=</span><span class="mi">90</span><span class="p">)</span><span class="o">.</span><span class="n">TIMEOUT</span>                     <span class="c1"># 60（默认 env_override=True，环境变量优先）</span>
+<span class="n">Config</span><span class="p">(</span><span class="n">TIMEOUT</span><span class="o">=</span><span class="mi">90</span><span class="p">,</span> <span class="n">env_override</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">TIMEOUT</span> <span class="c1"># 90（关键字参数优先）</span>
+</code></pre></div>
+<h3 id="字典语义cfg-与-cfg键">字典语义（<code>**cfg</code> 与 <code>cfg["键"]</code>）<a class="heading-anchor" href="#字典语义cfg-与-cfg键" aria-label="复制锚点">#</a></h3>
+<p><code>AutoConfig</code> 实例是只读 <code>Mapping</code>：键名就是配置项名（与属性名一致、区分大小写），
+取到的值<strong>已按注解完成类型转换</strong>，因此可以直接展开为关键字参数或传给 <code>from_dict</code>。</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoConfig</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">Mysqlop</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">MySQLConfig</span><span class="p">(</span><span class="n">AutoConfig</span><span class="p">):</span>
+    <span class="n">host</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">port</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="n">user</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">passwd</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">database</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;&quot;</span>
+
+<span class="n">cfg</span> <span class="o">=</span> <span class="n">MySQLConfig</span><span class="p">(</span><span class="n">host</span><span class="o">=</span><span class="s2">&quot;127.0.0.1&quot;</span><span class="p">,</span> <span class="n">port</span><span class="o">=</span><span class="s2">&quot;3306&quot;</span><span class="p">,</span> <span class="n">user</span><span class="o">=</span><span class="s2">&quot;root&quot;</span><span class="p">,</span> <span class="n">passwd</span><span class="o">=</span><span class="s2">&quot;secret&quot;</span><span class="p">)</span>
+
+<span class="nb">type</span><span class="p">(</span><span class="n">cfg</span><span class="p">[</span><span class="s2">&quot;port&quot;</span><span class="p">])</span>        <span class="c1"># int，已从环境变量/参数里的 &quot;3306&quot; 转换</span>
+<span class="n">Mysqlop</span><span class="p">(</span><span class="o">**</span><span class="n">cfg</span><span class="p">)</span>           <span class="c1"># 等价于 Mysqlop(host=..., port=3306, ...)</span>
+<span class="n">Mysqlop</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">cfg</span><span class="p">)</span>   <span class="c1"># from_dict / from_json / open / apply 也接受 Mapping</span>
+</code></pre></div>
+<p><code>Mapping</code> 协议与视图方法均可用：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="nb">list</span><span class="p">(</span><span class="n">cfg</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span>         <span class="c1"># [&#39;host&#39;, &#39;port&#39;, &#39;user&#39;, &#39;passwd&#39;, &#39;database&#39;]</span>
+<span class="s2">&quot;port&quot;</span> <span class="ow">in</span> <span class="n">cfg</span>            <span class="c1"># True</span>
+<span class="nb">len</span><span class="p">(</span><span class="n">cfg</span><span class="p">)</span>                 <span class="c1"># 5</span>
+<span class="nb">dict</span><span class="p">(</span><span class="n">cfg</span><span class="o">.</span><span class="n">items</span><span class="p">())</span>
+<span class="nb">list</span><span class="p">(</span><span class="n">cfg</span><span class="o">.</span><span class="n">values</span><span class="p">())</span>
+<span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">cfg</span><span class="p">:</span> <span class="o">...</span>      <span class="c1"># 按配置项声明顺序迭代键</span>
+<span class="n">cfg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;port&quot;</span><span class="p">)</span>          <span class="c1"># 与 cfg[&quot;port&quot;] 相同</span>
+<span class="n">cfg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;missing&quot;</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>    <span class="c1"># 缺失键返回默认值</span>
+</code></pre></div>
+<p>只读：不支持 <code>cfg["port"] = 3307</code>。</p>
+<h4 id="缺失键">缺失键<a class="heading-anchor" href="#缺失键" aria-label="复制锚点">#</a></h4>
+<p>采用标准异常：<code>cfg["KEY"]</code> 抛 <code>KeyError</code>，<code>cfg.KEY</code> 抛 <code>AttributeError</code>，
+异常消息都包含缺失的键名；<code>get</code> 仍按字典语义返回默认值：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">cfg</span><span class="p">[</span><span class="s2">&quot;NOT_EXIST&quot;</span><span class="p">]</span>         <span class="c1"># KeyError: 配置项 &#39;NOT_EXIST&#39; 不存在</span>
+<span class="n">cfg</span><span class="o">.</span><span class="n">NOT_EXIST</span>            <span class="c1"># AttributeError: 配置项 &#39;NOT_EXIST&#39; 不存在</span>
+<span class="n">cfg</span><span class="p">[</span><span class="s2">&quot;HOST&quot;</span><span class="p">]</span>              <span class="c1"># 键名区分大小写，与声明的 host 不一致，同样视为缺失键</span>
+<span class="n">cfg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;NOT_EXIST&quot;</span><span class="p">)</span>     <span class="c1"># None</span>
+</code></pre></div>
+<h3 id="嵌套配置">嵌套配置<a class="heading-anchor" href="#嵌套配置" aria-label="复制锚点">#</a></h3>
+<p>子配置的形态由字段注解决定：</p>
+<div class="table-wrap"><table><thead><tr><th class="align-left">子字段注解</th><th class="align-left"><code>cfg["子键"]</code> 的类型</th><th class="align-left">类型转换</th><th class="align-left"><code>**</code> / <code>["键"]</code> / 属性访问</th></tr></thead><tbody><tr><td class="align-left"><code>AutoConfig</code> 子类</td><td class="align-left">该子类实例</td><td class="align-left">按子类注解读取并转换</td><td class="align-left">与顶层完全一致</td></tr><tr><td class="align-left"><code>dict</code> / <code>Dict[K, V]</code></td><td class="align-left">普通 <code>dict</code></td><td class="align-left">仅按 <code>Dict</code> 声明的键值类型转换</td><td class="align-left"><code>**</code>、<code>["键"]</code> 可用，无属性访问</td></tr></tbody></table></div>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="k">class</span><span class="w"> </span><span class="nc">MySQLConfig</span><span class="p">(</span><span class="n">AutoConfig</span><span class="p">):</span>
+    <span class="n">host</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">port</span><span class="p">:</span> <span class="nb">int</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">AppConfig</span><span class="p">(</span><span class="n">AutoConfig</span><span class="p">):</span>
+    <span class="n">MYSQL</span><span class="p">:</span> <span class="n">MySQLConfig</span>
+
+<span class="n">cfg</span> <span class="o">=</span> <span class="n">AppConfig</span><span class="p">(</span><span class="n">MYSQL</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;host&quot;</span><span class="p">:</span> <span class="s2">&quot;127.0.0.1&quot;</span><span class="p">,</span> <span class="s2">&quot;port&quot;</span><span class="p">:</span> <span class="s2">&quot;3306&quot;</span><span class="p">})</span>
+
+<span class="nb">type</span><span class="p">(</span><span class="n">cfg</span><span class="p">[</span><span class="s2">&quot;MYSQL&quot;</span><span class="p">])</span><span class="o">.</span><span class="vm">__name__</span>   <span class="c1"># MySQLConfig（已按子类注解转换）</span>
+<span class="n">cfg</span><span class="p">[</span><span class="s2">&quot;MYSQL&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">port</span>             <span class="c1"># 3306（int）</span>
+<span class="n">cfg</span><span class="p">[</span><span class="s2">&quot;MYSQL&quot;</span><span class="p">][</span><span class="s2">&quot;port&quot;</span><span class="p">]</span>          <span class="c1"># 3306</span>
+<span class="n">Mysqlop</span><span class="p">(</span><span class="o">**</span><span class="n">cfg</span><span class="p">[</span><span class="s2">&quot;MYSQL&quot;</span><span class="p">])</span>
+<span class="n">Mysqlop</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">cfg</span><span class="p">[</span><span class="s2">&quot;MYSQL&quot;</span><span class="p">])</span>
+</code></pre></div>
+<p><code>.env</code> 中的嵌套值写成 JSON 字符串，同样会构造为子配置对象：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">dotenv</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-dotenv">MYSQL='{"host": "127.0.0.1", "port": "3306"}'</code></pre></div>
+<p>多层嵌套递归生效，每层都注解为 <code>AutoConfig</code> 子类即可；缺失键在任意层仍是
+<code>cfg[...]</code> 抛 <code>KeyError</code>、属性访问抛 <code>AttributeError</code>，消息包含键名。</p>
+<p>子配置的键名必须与子类字段名一致（区分大小写）。<code>readini()</code> 读出的 <code>[MYSQL]</code>
+段字典也可以直接传给注解为 <code>AutoConfig</code> 子类的字段。若子字段注解为普通
+<code>dict</code>，则保持原始值、不按子类字段做类型转换，也没有 <code>.host</code> 这类属性访问。</p>
+<h3 id="env-行为"><code>.env</code> 行为<a class="heading-anchor" href="#env-行为" aria-label="复制锚点">#</a></h3>
+<ul>
+<li><code>.env</code> 由 <code>python-dotenv</code> 读取；未安装时自动跳过 <code>.env</code> 加载，仍可读取真实环境变量，
+<code>import</code> 与构造都不会失败；</li>
+<li><code>.env</code> 不存在时同样跳过，使用关键字参数或类默认值；</li>
+<li>已存在的真实环境变量优先于 <code>.env</code> 中的同名项（<code>load_dotenv</code> 默认不覆盖）；</li>
+<li>无默认值且未提供值的属性会抛出 <code>ValueError</code>。</li>
+</ul>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="k">class</span><span class="w"> </span><span class="nc">Required</span><span class="p">(</span><span class="n">AutoConfig</span><span class="p">):</span>
+    <span class="n">API_KEY</span><span class="p">:</span> <span class="nb">str</span>
+
+<span class="n">Required</span><span class="p">(</span><span class="n">envpath</span><span class="o">=</span><span class="s2">&quot;.env&quot;</span><span class="p">)</span>   <span class="c1"># .env 中没有 API_KEY 时：</span>
+                           <span class="c1"># ValueError: 属性 &#39;API_KEY&#39; 未设置且没有默认值</span>
+</code></pre></div>
+<p><code>.env</code> 中的键名即属性名，例如：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">dotenv</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-dotenv">MYSQL_HOST='127.0.0.1'
+MYSQL_PORT='3306'
+MYSQL_PASSWD='your-password'</code></pre></div>
+<p>真实 <code>.env</code> 应加入 <code>.gitignore</code>；仓库提供 <code>.env.example</code> 作为占位模板。</p>
+<h2 id="conditionaldefault"><code>ConditionalDefault</code><a class="heading-anchor" href="#conditionaldefault" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">ConditionalDefault</span><span class="p">(</span><span class="o">*</span><span class="n">conditions</span><span class="p">)</span>
+</code></pre></div>
+<p>值对象。每个参数是一个 <code>(条件, 默认值)</code> 元组：</p>
+<ul>
+<li><code>条件</code> 可以是具体值（与原始值相等时命中），也可以是 <code>callable(原始值) -&gt; bool</code>；</li>
+<li><code>默认值</code> 可以是静态值或可调用对象。</li>
+</ul>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConditionalDefault</span>
+
+<span class="n">timeout</span> <span class="o">=</span> <span class="n">ConditionalDefault</span><span class="p">(</span>
+    <span class="p">(</span><span class="s2">&quot;0&quot;</span><span class="p">,</span> <span class="mi">30</span><span class="p">),</span>                      <span class="c1"># 原始值为 &quot;0&quot; 时用 30</span>
+    <span class="p">(</span><span class="k">lambda</span> <span class="n">env</span><span class="p">:</span> <span class="n">env</span> <span class="o">==</span> <span class="s2">&quot;&quot;</span><span class="p">,</span> <span class="mi">60</span><span class="p">),</span>    <span class="c1"># 原始值为空串时用 60</span>
+<span class="p">)</span>
+<span class="n">timeout</span><span class="o">.</span><span class="n">get_value</span><span class="p">(</span><span class="s2">&quot;0&quot;</span><span class="p">)</span>    <span class="c1"># 30</span>
+<span class="n">timeout</span><span class="o">.</span><span class="n">get_value</span><span class="p">(</span><span class="s2">&quot;120&quot;</span><span class="p">)</span>  <span class="c1"># &quot;120&quot;（没有命中条件，返回原值）</span>
+</code></pre></div>
+<p>求值失败抛 <code>ValueError</code>（保留原始异常链）。</p>
+<p>与 <code>AutoConfig</code> 组合：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="k">class</span><span class="w"> </span><span class="nc">Config</span><span class="p">(</span><span class="n">AutoConfig</span><span class="p">):</span>
+    <span class="n">TIMEOUT</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">ConditionalDefault</span><span class="p">((</span><span class="kc">None</span><span class="p">,</span> <span class="mi">30</span><span class="p">),</span> <span class="p">(</span><span class="s2">&quot;&quot;</span><span class="p">,</span> <span class="mi">60</span><span class="p">))</span>
+</code></pre></div></article>
+    <nav class="pager" aria-label="上下篇导航"><a class="pager-link pager-prev" href="../README.html"><span class="pager-label">上一篇</span><span class="pager-title">hzgt 文档</span></a><a class="pager-link pager-next" href="cmdline.html"><span class="pager-label">下一篇</span><span class="pager-title">命令行：cmdline</span></a></nav>
+    <footer class="page-footer">hzgt 离线文档 · 由 helpers.py 生成</footer>
+  </main>
+  <aside class="toc" aria-label="本页目录"><div class="toc-inner"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-item toc-level-2"><a class="toc-link" href="#autoconfig">AutoConfig</a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#字典语义cfg-与-cfg键">字典语义（cfg 与 cfg["键"]）</a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#嵌套配置">嵌套配置</a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#env-行为">.env 行为</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#conditionaldefault">ConditionalDefault</a></li></ul></div></aside>
+</div>
+<script src="../../assets/app.js" defer></script>
+</body>
+</html>

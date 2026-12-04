@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文件：bitconv / getfsize / ensure_file / ensure_suffix / truncate_fname · hzgt 文档</title>
+<meta name="description" content="导入：">
+<link rel="stylesheet" href="../../assets/style.css">
+</head>
+<body>
+<a class="skip-link" href="#content">跳到正文</a>
+<header class="topbar">
+  <button class="icon-btn nav-toggle" id="nav-toggle" type="button" aria-label="打开文档导航" aria-expanded="false">☰</button>
+  <a class="brand" href="../../index.html"><span class="brand-mark">hzgt</span><span class="brand-text">文档</span></a>
+  <div class="topbar-spacer"></div>
+  <label class="nav-filter-wrap">
+    <span class="nav-filter-icon">⌕</span>
+    <input class="nav-filter" id="nav-filter" type="search" placeholder="搜索文档…" autocomplete="off" aria-label="搜索文档">
+  </label>
+</header>
+<div class="layout with-toc">
+  <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+  <aside class="sidebar" id="sidebar"><nav class="sidebar-nav" aria-label="文档导航"><a class="nav-home" href="../../index.html"><span class="nav-home-icon">⌂</span>文档首页</a><div class="nav-group"><div class="nav-group-title"><span>hzgt</span><span class="nav-count">21</span></div><ul class="nav-list"><li><a class="nav-link" href="../README.html" title="hzgt 文档">索引</a></li><li class="nav-dir"><div class="nav-dir-title">core</div><ul class="nav-list"><li><a class="nav-link" href="autoconfig.html" title="配置：AutoConfig / ConditionalDefault">autoconfig</a></li><li><a class="nav-link" href="cmdline.html" title="命令行：cmdline">cmdline</a></li><li><a class="nav-link" href="CONST.html" title="常量：CONST">CONST</a></li><li><a class="nav-link" href="Decorator.html" title="装饰器：gettime / vargs / dual_support">Decorator</a></li><li><a class="nav-link active" href="fileop.html" aria-current="page" title="文件：bitconv / getfsize / ensure_file / ensure_suffix / truncate_fname">fileop</a></li><li><a class="nav-link" href="ipss.html" title="网络：getip / get_server_urls">ipss</a></li><li><a class="nav-link" href="log.html" title="日志：set_log">log</a></li><li><a class="nav-link" href="strop.html" title="字符串：pic / restrop">strop</a></li><li><a class="nav-link" href="sysutils.html" title="系统：is_admin / run_cmd">sysutils</a></li><li><a class="nav-link" href="Terminal.html" title="终端画布：TerminalCanvas">Terminal</a></li></ul></li><li class="nav-dir"><div class="nav-dir-title">tools</div><ul class="nav-list"><li class="nav-dir"><div class="nav-dir-title">SQL</div><ul class="nav-list"><li><a class="nav-link" href="../tools/SQL/MYSQL.html" title="Mysqlop（MySQL）">MYSQL</a></li><li><a class="nav-link" href="../tools/SQL/POSTGRES.html" title="Pgop（PostgreSQL）">POSTGRES</a></li><li><a class="nav-link" href="../tools/SQL/sqlhistory.html" title="SQLHistoryRecord 和 SQLHistory 类">sqlhistory</a></li><li><a class="nav-link" href="../tools/SQL/SQLITE.html" title="SQLiteop（SQLite）">SQLITE</a></li></ul></li><li><a class="nav-link" href="../tools/FileServer.html" title="文件服务：file_server">FileServer</a></li><li><a class="nav-link" href="../tools/FTP.html" title="FTP：Ftpserver / Ftpclient">FTP</a></li><li><a class="nav-link" href="../tools/INI.html" title="INI：readini / saveini">INI</a></li><li><a class="nav-link" href="../tools/MQTT.html" title="Mqttop（MQTT）">MQTT</a></li><li><a class="nav-link" href="../tools/REGISTER.html" title="注册器：Func_Register / Class_Register">REGISTER</a></li><li><a class="nav-link" href="../tools/SMTP.html" title="邮件：Smtpop">SMTP</a></li></ul></li></ul></div></nav></aside>
+  <main class="main" id="content">
+    <nav class="breadcrumb" aria-label="面包屑"><a href="../../index.html">首页</a><span class="crumb-sep">/</span><a href="../README.html">hzgt</a><span class="crumb-sep">/</span><span>core</span><span class="crumb-sep">/</span><span class="crumb-current">文件：bitconv / getfsize / ensure_file / ensure_suffix / truncate_fname</span></nav>
+    <article class="markdown-body"><h1 id="文件bitconv--getfsize--ensure_file--ensure_suffix--truncate_fname">文件：<code>bitconv</code> / <code>getfsize</code> / <code>ensure_file</code> / <code>ensure_suffix</code> / <code>truncate_fname</code><a class="heading-anchor" href="#文件bitconv--getfsize--ensure_file--ensure_suffix--truncate_fname" aria-label="复制锚点">#</a></h1>
+<p>导入：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.core</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">bitconv</span><span class="p">,</span> <span class="n">getfsize</span><span class="p">,</span> <span class="n">ensure_file</span><span class="p">,</span> <span class="n">ensure_suffix</span><span class="p">,</span> <span class="n">truncate_fname</span><span class="p">,</span>
+<span class="p">)</span>
+</code></pre></div>
+<h2 id="函数一览">函数一览<a class="heading-anchor" href="#函数一览" aria-label="复制锚点">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th class="align-left">函数</th><th class="align-left">签名</th><th class="align-left">返回</th></tr></thead><tbody><tr><td class="align-left"><code>bitconv</code></td><td class="align-left"><code>(fsize: int)</code></td><td class="align-left"><code>(数值, 单位, 原字节数)</code></td></tr><tr><td class="align-left"><code>getfsize</code></td><td class="align-left"><code>(filepath: str, timeout: int = 5)</code></td><td class="align-left"><code>(数值, 单位, 字节)</code>；本地不存在且非 URL 抛 <code>ValueError</code></td></tr><tr><td class="align-left"><code>ensure_file</code></td><td class="align-left"><code>(file_path: str)</code></td><td class="align-left"><code>None</code>；确保文件存在（自动建目录并以 <code>with open</code> 创建）</td></tr><tr><td class="align-left"><code>ensure_suffix</code></td><td class="align-left"><code>(name, fname=None, suffix=".log")</code></td><td class="align-left">字符串；补/换扩展名</td></tr><tr><td class="align-left"><code>truncate_fname</code></td><td class="align-left"><code>(filename, max_len=30, front_len=None, back_len=None, min_front=1)</code></td><td class="align-left">按显示宽度截断的文件名</td></tr></tbody></table></div>
+<h2 id="bitconv"><code>bitconv</code><a class="heading-anchor" href="#bitconv" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">bitconv</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>       <span class="c1"># (0, &#39;Byte&#39;, 0)</span>
+<span class="n">bitconv</span><span class="p">(</span><span class="mi">1024</span><span class="p">)</span>    <span class="c1"># (1.0, &#39;KB&#39;, 1024)</span>
+</code></pre></div>
+<p>单位按 1024 进制在 <code>Byte/KB/MB/GB/TB/PB</code> 之间换算。</p>
+<h2 id="getfsize"><code>getfsize</code><a class="heading-anchor" href="#getfsize" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="nb">print</span><span class="p">(</span><span class="n">getfsize</span><span class="p">(</span><span class="s2">&quot;./data.bin&quot;</span><span class="p">))</span>            <span class="c1"># (1.2, &quot;MB&quot;, 1258291)</span>
+</code></pre></div>
+<p>支持 <code>http/https/ftp/file</code> URL；远程地址通过 <code>HEAD</code> 获取 <code>Content-Length</code>，带超时参数。</p>
+<h2 id="ensure_file"><code>ensure_file</code><a class="heading-anchor" href="#ensure_file" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">ensure_file</span><span class="p">(</span><span class="s2">&quot;./logs/app/run.log&quot;</span><span class="p">)</span>
+</code></pre></div>
+<ul>
+<li>自动创建父目录；</li>
+<li>文件已存在时不覆盖内容；</li>
+<li>目标是目录时抛 <code>FileExistsError</code>。</li>
+</ul>
+<h2 id="ensure_suffix"><code>ensure_suffix</code><a class="heading-anchor" href="#ensure_suffix" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">ensure_suffix</span><span class="p">(</span><span class="s2">&quot;app&quot;</span><span class="p">)</span>          <span class="c1"># &quot;app.log&quot;</span>
+<span class="n">ensure_suffix</span><span class="p">(</span><span class="s2">&quot;app.txt&quot;</span><span class="p">)</span>      <span class="c1"># &quot;app.log&quot;</span>
+<span class="n">ensure_suffix</span><span class="p">(</span><span class="s2">&quot;app.log&quot;</span><span class="p">)</span>      <span class="c1"># &quot;app.log&quot;</span>
+</code></pre></div>
+<p><code>fname</code> 可单独指定文件名，<code>suffix</code> 默认 <code>.log</code>。</p>
+<h2 id="truncate_fname"><code>truncate_fname</code><a class="heading-anchor" href="#truncate_fname" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="nb">print</span><span class="p">(</span><span class="n">truncate_fname</span><span class="p">(</span><span class="s2">&quot;very_long_name_2026.log&quot;</span><span class="p">,</span> <span class="mi">20</span><span class="p">))</span>
+</code></pre></div>
+<p>按终端显示宽度保留首尾，中间用 <code>...</code> 连接；支持中文等宽字符，<code>max_len</code> 小于最小可显示长度时直接返回 <code>...</code>。</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">getfsize</span><span class="p">,</span> <span class="n">truncate_fname</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">getfsize</span><span class="p">(</span><span class="s2">&quot;./data.bin&quot;</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">truncate_fname</span><span class="p">(</span><span class="s2">&quot;very_long_name_2026.log&quot;</span><span class="p">,</span> <span class="mi">20</span><span class="p">))</span>
+</code></pre></div></article>
+    <nav class="pager" aria-label="上下篇导航"><a class="pager-link pager-prev" href="Decorator.html"><span class="pager-label">上一篇</span><span class="pager-title">装饰器：gettime / vargs / dual_support</span></a><a class="pager-link pager-next" href="ipss.html"><span class="pager-label">下一篇</span><span class="pager-title">网络：getip / get_server_urls</span></a></nav>
+    <footer class="page-footer">hzgt 离线文档 · 由 helpers.py 生成</footer>
+  </main>
+  <aside class="toc" aria-label="本页目录"><div class="toc-inner"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-item toc-level-2"><a class="toc-link" href="#函数一览">函数一览</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#bitconv">bitconv</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#getfsize">getfsize</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#ensure_file">ensure_file</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#ensure_suffix">ensure_suffix</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#truncate_fname">truncate_fname</a></li></ul></div></aside>
+</div>
+<script src="../../assets/app.js" defer></script>
+</body>
+</html>

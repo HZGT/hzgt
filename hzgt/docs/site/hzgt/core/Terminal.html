@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>终端画布：TerminalCanvas · hzgt 文档</title>
+<meta name="description" content="导入：">
+<link rel="stylesheet" href="../../assets/style.css">
+</head>
+<body>
+<a class="skip-link" href="#content">跳到正文</a>
+<header class="topbar">
+  <button class="icon-btn nav-toggle" id="nav-toggle" type="button" aria-label="打开文档导航" aria-expanded="false">☰</button>
+  <a class="brand" href="../../index.html"><span class="brand-mark">hzgt</span><span class="brand-text">文档</span></a>
+  <div class="topbar-spacer"></div>
+  <label class="nav-filter-wrap">
+    <span class="nav-filter-icon">⌕</span>
+    <input class="nav-filter" id="nav-filter" type="search" placeholder="搜索文档…" autocomplete="off" aria-label="搜索文档">
+  </label>
+</header>
+<div class="layout with-toc">
+  <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+  <aside class="sidebar" id="sidebar"><nav class="sidebar-nav" aria-label="文档导航"><a class="nav-home" href="../../index.html"><span class="nav-home-icon">⌂</span>文档首页</a><div class="nav-group"><div class="nav-group-title"><span>hzgt</span><span class="nav-count">21</span></div><ul class="nav-list"><li><a class="nav-link" href="../README.html" title="hzgt 文档">索引</a></li><li class="nav-dir"><div class="nav-dir-title">core</div><ul class="nav-list"><li><a class="nav-link" href="autoconfig.html" title="配置：AutoConfig / ConditionalDefault">autoconfig</a></li><li><a class="nav-link" href="cmdline.html" title="命令行：cmdline">cmdline</a></li><li><a class="nav-link" href="CONST.html" title="常量：CONST">CONST</a></li><li><a class="nav-link" href="Decorator.html" title="装饰器：gettime / vargs / dual_support">Decorator</a></li><li><a class="nav-link" href="fileop.html" title="文件：bitconv / getfsize / ensure_file / ensure_suffix / truncate_fname">fileop</a></li><li><a class="nav-link" href="ipss.html" title="网络：getip / get_server_urls">ipss</a></li><li><a class="nav-link" href="log.html" title="日志：set_log">log</a></li><li><a class="nav-link" href="strop.html" title="字符串：pic / restrop">strop</a></li><li><a class="nav-link" href="sysutils.html" title="系统：is_admin / run_cmd">sysutils</a></li><li><a class="nav-link active" href="Terminal.html" aria-current="page" title="终端画布：TerminalCanvas">Terminal</a></li></ul></li><li class="nav-dir"><div class="nav-dir-title">tools</div><ul class="nav-list"><li class="nav-dir"><div class="nav-dir-title">SQL</div><ul class="nav-list"><li><a class="nav-link" href="../tools/SQL/MYSQL.html" title="Mysqlop（MySQL）">MYSQL</a></li><li><a class="nav-link" href="../tools/SQL/POSTGRES.html" title="Pgop（PostgreSQL）">POSTGRES</a></li><li><a class="nav-link" href="../tools/SQL/sqlhistory.html" title="SQLHistoryRecord 和 SQLHistory 类">sqlhistory</a></li><li><a class="nav-link" href="../tools/SQL/SQLITE.html" title="SQLiteop（SQLite）">SQLITE</a></li></ul></li><li><a class="nav-link" href="../tools/FileServer.html" title="文件服务：file_server">FileServer</a></li><li><a class="nav-link" href="../tools/FTP.html" title="FTP：Ftpserver / Ftpclient">FTP</a></li><li><a class="nav-link" href="../tools/INI.html" title="INI：readini / saveini">INI</a></li><li><a class="nav-link" href="../tools/MQTT.html" title="Mqttop（MQTT）">MQTT</a></li><li><a class="nav-link" href="../tools/REGISTER.html" title="注册器：Func_Register / Class_Register">REGISTER</a></li><li><a class="nav-link" href="../tools/SMTP.html" title="邮件：Smtpop">SMTP</a></li></ul></li></ul></div></nav></aside>
+  <main class="main" id="content">
+    <nav class="breadcrumb" aria-label="面包屑"><a href="../../index.html">首页</a><span class="crumb-sep">/</span><a href="../README.html">hzgt</a><span class="crumb-sep">/</span><span>core</span><span class="crumb-sep">/</span><span class="crumb-current">终端画布：TerminalCanvas</span></nav>
+    <article class="markdown-body"><h1 id="终端画布terminalcanvas">终端画布：<code>TerminalCanvas</code><a class="heading-anchor" href="#终端画布terminalcanvas" aria-label="复制锚点">#</a></h1>
+<p>导入：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">TerminalCanvas</span>          <span class="c1"># 直接导入（hzgt.core 顶层已导出）</span>
+<span class="c1"># 或</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.core.Terminal</span><span class="w"> </span><span class="kn">import</span> <span class="n">TerminalCanvas</span>
+</code></pre></div>
+<p><code>TerminalCanvas</code> 在终端任意位置刷新文本，适合做面板 / 状态屏 / 轻量 TUI。
+ANSI 相关代码统一走两条路线，不在类里硬编码转义字面量：</p>
+<ul>
+<li><strong>颜色 / 显示样式</strong>（粗体、反色、前景背景色、RGB）→ <a href="strop.html"><code>restrop</code></a></li>
+<li><strong>控制序列</strong>（光标定位、清屏、清行、光标显隐、备用屏幕、窗口标题）→ 由 <code>Terminal</code> 模块的私有 <code>_xxx_seq()</code> 集中封装，对外只暴露语义方法（如 <code>set_title()</code>）；底层消费 <a href="CONST.html"><code>CONST.ANSI</code></a>，调用方无需也不应直接下标 <code>ANSI</code></li>
+</ul>
+<h2 id="设计要点">设计要点<a class="heading-anchor" href="#设计要点" aria-label="复制锚点">#</a></h2>
+<ol>
+<li>构造即初始化终端环境（<code>auto_init=True</code> 时）：Windows 自动开启 VT 转义 + 切 UTF-8 代码页；stdout 被 IDE/管道抓走时尝试重绑到真实控制台。</li>
+<li>所有「绘制」只进内存缓冲，由 <code>render()</code> 一次性 <code>write + flush</code>，避免闪烁。</li>
+<li><code>write_raw()</code> 是唯一「立即输出」的低层方法；设置窗口标题请用语义方法 <code>set_title()</code>（立即输出、不走缓冲）。</li>
+<li>非 TTY 环境下绘制方法为空操作（不抛异常），可放心在管道 / 日志里调用。</li>
+</ol>
+<h2 id="构造">构造<a class="heading-anchor" href="#构造" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">TerminalCanvas</span><span class="p">(</span><span class="n">stream</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">hide_cursor</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">alt_screen</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">auto_init</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<div class="table-wrap"><table><thead><tr><th class="align-left">参数</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>stream</code></td><td class="align-left">输出流，默认 <code>sys.stdout</code></td></tr><tr><td class="align-left"><code>hide_cursor</code></td><td class="align-left"><code>with</code> 进入时隐藏光标，退出时恢复</td></tr><tr><td class="align-left"><code>alt_screen</code></td><td class="align-left">使用备用屏幕，<code>with</code> 退出时恢复原屏幕</td></tr><tr><td class="align-left"><code>auto_init</code></td><td class="align-left">构造时自动调用 <code>init_environment()</code></td></tr></tbody></table></div>
+<h2 id="方法">方法<a class="heading-anchor" href="#方法" aria-label="复制锚点">#</a></h2>
+<h3 id="环境">环境<a class="heading-anchor" href="#环境" aria-label="复制锚点">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th class="align-left">方法</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>TerminalCanvas.init_environment()</code></td><td class="align-left">静态：重绑控制台 + 开启 Windows ANSI</td></tr><tr><td class="align-left"><code>TerminalCanvas.diagnose()</code></td><td class="align-left">静态：打印 Python 版本、isatty、VT 模式、代码页等诊断</td></tr><tr><td class="align-left"><code>cv.is_tty</code></td><td class="align-left">属性：输出流是否真实终端</td></tr><tr><td class="align-left"><code>cv.size()</code></td><td class="align-left">返回 <code>(rows, cols)</code></td></tr></tbody></table></div>
+<h3 id="文本工具静态">文本工具（静态）<a class="heading-anchor" href="#文本工具静态" aria-label="复制锚点">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th class="align-left">方法</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>TerminalCanvas.display_width(text)</code></td><td class="align-left">显示宽度：中文/全角=2，ANSI 序列=0</td></tr><tr><td class="align-left"><code>TerminalCanvas.fit(text, width)</code></td><td class="align-left">按显示宽度截断 + 补空格，末尾自动补 reset，防折行/残留/泄色</td></tr></tbody></table></div>
+<h3 id="上下文">上下文<a class="heading-anchor" href="#上下文" aria-label="复制锚点">#</a></h3>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="k">with</span> <span class="n">TerminalCanvas</span><span class="p">(</span><span class="n">alt_screen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">cv</span><span class="p">:</span>
+    <span class="o">...</span>  <span class="c1"># 进入备用屏幕、隐藏光标；退出时自动恢复</span>
+</code></pre></div>
+<h3 id="绘图进缓冲需-render-刷出">绘图（进缓冲，需 <code>render()</code> 刷出）<a class="heading-anchor" href="#绘图进缓冲需-render-刷出" aria-label="复制锚点">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th class="align-left">方法</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>cv.put(row, col, text, clear_line=True)</code></td><td class="align-left">在 <code>(row, col)</code> 写文本，1-based</td></tr><tr><td class="align-left"><code>cv.put_row(row, text, clear_line=True)</code></td><td class="align-left">从行首整行写</td></tr><tr><td class="align-left"><code>cv.put_center(row, text)</code></td><td class="align-left">水平居中（不清行，先 <code>clear_row</code> 再用）</td></tr><tr><td class="align-left"><code>cv.put_right(row, text)</code></td><td class="align-left">右对齐（不清行，先 <code>clear_row</code> 再用）</td></tr><tr><td class="align-left"><code>cv.hline(row, char="─", clear_line=True)</code></td><td class="align-left">整行画横线</td></tr><tr><td class="align-left"><code>cv.box(row, col, height, width, title="")</code></td><td class="align-left">画矩形框，可带标题</td></tr></tbody></table></div>
+<h3 id="光标--清屏进缓冲">光标 / 清屏（进缓冲）<a class="heading-anchor" href="#光标--清屏进缓冲" aria-label="复制锚点">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th class="align-left">方法</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>cv.move_to(row, col)</code></td><td class="align-left">光标移到 <code>(row, col)</code></td></tr><tr><td class="align-left"><code>cv.save_cursor()</code> / <code>cv.restore_cursor()</code></td><td class="align-left">保存 / 恢复光标位置</td></tr><tr><td class="align-left"><code>cv.clear()</code></td><td class="align-left">清整屏并归位光标</td></tr><tr><td class="align-left"><code>cv.clear_row(row)</code></td><td class="align-left">清除指定行</td></tr><tr><td class="align-left"><code>cv.clear_rows(start, end)</code></td><td class="align-left">清除连续多行 <code>[start, end]</code>，闭区间</td></tr></tbody></table></div>
+<h3 id="输出">输出<a class="heading-anchor" href="#输出" aria-label="复制锚点">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th class="align-left">方法</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>cv.write_raw(text)</code></td><td class="align-left">立即输出（不走缓冲）的低层方法，用于调试或自定义 OSC</td></tr><tr><td class="align-left"><code>cv.set_title(title)</code></td><td class="align-left">设置终端窗口标题（OSC 0），立即输出；标题可含 <code>{</code>/<code>}</code>/<code>:</code></td></tr><tr><td class="align-left"><code>cv.render()</code></td><td class="align-left">把缓冲区一次性刷到终端</td></tr></tbody></table></div>
+<h2 id="最小示例">最小示例<a class="heading-anchor" href="#最小示例" aria-label="复制锚点">#</a></h2>
+<p>在系统终端（Windows Terminal / PowerShell / cmd / macOS Terminal）里运行，不要在 IDE 的 Run/Output 窗口跑：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">TerminalCanvas</span><span class="p">,</span> <span class="n">restrop</span>
+
+<span class="n">cv</span> <span class="o">=</span> <span class="n">TerminalCanvas</span><span class="p">(</span><span class="n">alt_screen</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">hide_cursor</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">with</span> <span class="n">cv</span><span class="p">:</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">cv</span><span class="o">.</span><span class="n">is_tty</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;请在系统终端中运行&quot;</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">cv</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
+        <span class="n">cv</span><span class="o">.</span><span class="n">put_row</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">restrop</span><span class="p">(</span><span class="s2">&quot; 状态面板 &quot;</span><span class="p">,</span> <span class="n">m</span><span class="o">=</span><span class="mi">7</span><span class="p">))</span>              <span class="c1"># 反色标题（颜色走 restrop）</span>
+        <span class="n">cv</span><span class="o">.</span><span class="n">put</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">restrop</span><span class="p">(</span><span class="s2">&quot;Online&quot;</span><span class="p">,</span> <span class="n">f</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">m</span><span class="o">=</span><span class="mi">1</span><span class="p">))</span>              <span class="c1"># 粗体绿字</span>
+        <span class="n">cv</span><span class="o">.</span><span class="n">put</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">12</span><span class="p">,</span> <span class="s2">&quot;CPU 42%  MEM 1.2G&quot;</span><span class="p">)</span>
+        <span class="n">cv</span><span class="o">.</span><span class="n">hline</span><span class="p">(</span><span class="mi">5</span><span class="p">,</span> <span class="s2">&quot;─&quot;</span><span class="p">)</span>
+        <span class="n">cv</span><span class="o">.</span><span class="n">put_right</span><span class="p">(</span><span class="mi">5</span><span class="p">,</span> <span class="s2">&quot; q 退出 &quot;</span><span class="p">)</span>
+        <span class="n">cv</span><span class="o">.</span><span class="n">render</span><span class="p">()</span>
+        <span class="c1"># 真实程序里这里进入刷新循环，Ctrl+C 退出</span>
+</code></pre></div>
+<h2 id="运行-demo">运行 Demo<a class="heading-anchor" href="#运行-demo" aria-label="复制锚点">#</a></h2>
+<p>安装后通过命令行运行：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>demos<span class="w"> </span>terminal<span class="w">              </span><span class="c1"># 面板 Demo（Ctrl+C 退出）</span>
+hzgt<span class="w"> </span>demos<span class="w"> </span>terminal<span class="w"> </span>--diagnose<span class="w">   </span><span class="c1"># 只看环境诊断</span>
+</code></pre></div>
+<p>Demo 里演示了 <code>bool_autoreset=False</code> 的行内拼色：状态词彩色但不自动收尾，由 <code>fit()</code> 末尾统一补 reset。</p>
+<h2 id="注意">注意<a class="heading-anchor" href="#注意" aria-label="复制锚点">#</a></h2>
+<ul>
+<li>仅用于终端展示；返回值不要传给 <code>logger</code>（会写入 ANSI 乱码）。</li>
+<li>非 TTY（IDE 输出、管道重定向）下绘制为空操作，程序会走降级提示，不会报错。</li>
+<li>Windows 下构造时会自动开启 VT 处理，无需手动 <code>os.system("")</code> 之类的操作。</li>
+</ul></article>
+    <nav class="pager" aria-label="上下篇导航"><a class="pager-link pager-prev" href="sysutils.html"><span class="pager-label">上一篇</span><span class="pager-title">系统：is_admin / run_cmd</span></a><a class="pager-link pager-next" href="../tools/SQL/MYSQL.html"><span class="pager-label">下一篇</span><span class="pager-title">Mysqlop（MySQL）</span></a></nav>
+    <footer class="page-footer">hzgt 离线文档 · 由 helpers.py 生成</footer>
+  </main>
+  <aside class="toc" aria-label="本页目录"><div class="toc-inner"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-item toc-level-2"><a class="toc-link" href="#设计要点">设计要点</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#构造">构造</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#方法">方法</a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#环境">环境</a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#文本工具静态">文本工具（静态）</a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#上下文">上下文</a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#绘图进缓冲需-render-刷出">绘图（进缓冲，需 render() 刷出）</a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#光标--清屏进缓冲">光标 / 清屏（进缓冲）</a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#输出">输出</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#最小示例">最小示例</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#运行-demo">运行 Demo</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#注意">注意</a></li></ul></div></aside>
+</div>
+<script src="../../assets/app.js" defer></script>
+</body>
+</html>

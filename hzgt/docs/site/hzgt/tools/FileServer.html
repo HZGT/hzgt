@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文件服务：file_server · hzgt 文档</title>
+<meta name="description" content="导入：">
+<link rel="stylesheet" href="../../assets/style.css">
+</head>
+<body>
+<a class="skip-link" href="#content">跳到正文</a>
+<header class="topbar">
+  <button class="icon-btn nav-toggle" id="nav-toggle" type="button" aria-label="打开文档导航" aria-expanded="false">☰</button>
+  <a class="brand" href="../../index.html"><span class="brand-mark">hzgt</span><span class="brand-text">文档</span></a>
+  <div class="topbar-spacer"></div>
+  <label class="nav-filter-wrap">
+    <span class="nav-filter-icon">⌕</span>
+    <input class="nav-filter" id="nav-filter" type="search" placeholder="搜索文档…" autocomplete="off" aria-label="搜索文档">
+  </label>
+</header>
+<div class="layout with-toc">
+  <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+  <aside class="sidebar" id="sidebar"><nav class="sidebar-nav" aria-label="文档导航"><a class="nav-home" href="../../index.html"><span class="nav-home-icon">⌂</span>文档首页</a><div class="nav-group"><div class="nav-group-title"><span>hzgt</span><span class="nav-count">21</span></div><ul class="nav-list"><li><a class="nav-link" href="../README.html" title="hzgt 文档">索引</a></li><li class="nav-dir"><div class="nav-dir-title">core</div><ul class="nav-list"><li><a class="nav-link" href="../core/autoconfig.html" title="配置：AutoConfig / ConditionalDefault">autoconfig</a></li><li><a class="nav-link" href="../core/cmdline.html" title="命令行：cmdline">cmdline</a></li><li><a class="nav-link" href="../core/CONST.html" title="常量：CONST">CONST</a></li><li><a class="nav-link" href="../core/Decorator.html" title="装饰器：gettime / vargs / dual_support">Decorator</a></li><li><a class="nav-link" href="../core/fileop.html" title="文件：bitconv / getfsize / ensure_file / ensure_suffix / truncate_fname">fileop</a></li><li><a class="nav-link" href="../core/ipss.html" title="网络：getip / get_server_urls">ipss</a></li><li><a class="nav-link" href="../core/log.html" title="日志：set_log">log</a></li><li><a class="nav-link" href="../core/strop.html" title="字符串：pic / restrop">strop</a></li><li><a class="nav-link" href="../core/sysutils.html" title="系统：is_admin / run_cmd">sysutils</a></li><li><a class="nav-link" href="../core/Terminal.html" title="终端画布：TerminalCanvas">Terminal</a></li></ul></li><li class="nav-dir"><div class="nav-dir-title">tools</div><ul class="nav-list"><li class="nav-dir"><div class="nav-dir-title">SQL</div><ul class="nav-list"><li><a class="nav-link" href="SQL/MYSQL.html" title="Mysqlop（MySQL）">MYSQL</a></li><li><a class="nav-link" href="SQL/POSTGRES.html" title="Pgop（PostgreSQL）">POSTGRES</a></li><li><a class="nav-link" href="SQL/sqlhistory.html" title="SQLHistoryRecord 和 SQLHistory 类">sqlhistory</a></li><li><a class="nav-link" href="SQL/SQLITE.html" title="SQLiteop（SQLite）">SQLITE</a></li></ul></li><li><a class="nav-link active" href="FileServer.html" aria-current="page" title="文件服务：file_server">FileServer</a></li><li><a class="nav-link" href="FTP.html" title="FTP：Ftpserver / Ftpclient">FTP</a></li><li><a class="nav-link" href="INI.html" title="INI：readini / saveini">INI</a></li><li><a class="nav-link" href="MQTT.html" title="Mqttop（MQTT）">MQTT</a></li><li><a class="nav-link" href="REGISTER.html" title="注册器：Func_Register / Class_Register">REGISTER</a></li><li><a class="nav-link" href="SMTP.html" title="邮件：Smtpop">SMTP</a></li></ul></li></ul></div></nav></aside>
+  <main class="main" id="content">
+    <nav class="breadcrumb" aria-label="面包屑"><a href="../../index.html">首页</a><span class="crumb-sep">/</span><a href="../README.html">hzgt</a><span class="crumb-sep">/</span><span>tools</span><span class="crumb-sep">/</span><span class="crumb-current">文件服务：file_server</span></nav>
+    <article class="markdown-body"><h1 id="文件服务file_server">文件服务：<code>file_server</code><a class="heading-anchor" href="#文件服务file_server" aria-label="复制锚点">#</a></h1>
+<p>导入：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">file_server</span>
+</code></pre></div>
+<h2 id="签名">签名<a class="heading-anchor" href="#签名" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">file_server</span><span class="p">(</span><span class="n">path</span><span class="o">=</span><span class="s2">&quot;.&quot;</span><span class="p">,</span> <span class="n">host</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">port</span><span class="o">=</span><span class="mi">5001</span><span class="p">,</span> <span class="n">bool_run</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="n">bool_https</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">certfile</span><span class="o">=</span><span class="s2">&quot;cert.pem&quot;</span><span class="p">,</span>
+            <span class="n">keyfile</span><span class="o">=</span><span class="s2">&quot;privkey.pem&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="p">(</span><span class="n">httpd</span><span class="p">,</span> <span class="n">urls</span><span class="p">)</span>
+</code></pre></div>
+<ul>
+<li><strong>返回 <code>(httpd, urls)</code> 二元组</strong>，<code>urls</code> 为可访问地址列表。</li>
+<li>通过 <code>path</code> 参数指定共享目录，<strong>不修改进程 cwd</strong>。</li>
+<li>启动地址与上传异常写入 <code>logs/fileserver.log</code>，同时输出控制台（不直接 <code>print</code>）。</li>
+<li>上传保存路径限制在共享目录内，越界返回 500。</li>
+<li><code>bool_run=True</code> 时阻塞运行；<code>False</code> 时返回 <code>httpd</code> 供自行 <code>serve_forever()</code>。</li>
+<li><code>bool_https=True</code> 时使用 <code>certfile</code> / <code>keyfile</code> 启动 HTTPS。</li>
+</ul>
+<h2 id="参数">参数<a class="heading-anchor" href="#参数" aria-label="复制锚点">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th class="align-left">参数</th><th class="align-left">默认</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>path</code></td><td class="align-left"><code>"."</code></td><td class="align-left">共享目录</td></tr><tr><td class="align-left"><code>host</code></td><td class="align-left"><code>None</code></td><td class="align-left">监听地址；<code>None</code> 时按本机地址生成 URL</td></tr><tr><td class="align-left"><code>port</code></td><td class="align-left"><code>5001</code></td><td class="align-left">监听端口</td></tr><tr><td class="align-left"><code>bool_run</code></td><td class="align-left"><code>True</code></td><td class="align-left">是否阻塞运行</td></tr><tr><td class="align-left"><code>bool_https</code></td><td class="align-left"><code>False</code></td><td class="align-left">是否启用 HTTPS</td></tr><tr><td class="align-left"><code>certfile</code> / <code>keyfile</code></td><td class="align-left"><code>cert.pem</code> / <code>privkey.pem</code></td><td class="align-left">证书</td></tr></tbody></table></div>
+<h2 id="示例">示例<a class="heading-anchor" href="#示例" aria-label="复制锚点">#</a></h2>
+<p>非阻塞启动：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">file_server</span>
+
+<span class="n">httpd</span><span class="p">,</span> <span class="n">urls</span> <span class="o">=</span> <span class="n">file_server</span><span class="p">(</span><span class="n">path</span><span class="o">=</span><span class="s2">&quot;./share&quot;</span><span class="p">,</span> <span class="n">host</span><span class="o">=</span><span class="s2">&quot;0.0.0.0&quot;</span><span class="p">,</span> <span class="n">port</span><span class="o">=</span><span class="mi">5001</span><span class="p">,</span> <span class="n">bool_run</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">urls</span><span class="p">)</span>
+<span class="n">httpd</span><span class="o">.</span><span class="n">serve_forever</span><span class="p">()</span>
+</code></pre></div>
+<p>阻塞启动：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">file_server</span><span class="p">(</span><span class="n">path</span><span class="o">=</span><span class="s2">&quot;./share&quot;</span><span class="p">,</span> <span class="n">host</span><span class="o">=</span><span class="s2">&quot;0.0.0.0&quot;</span><span class="p">,</span> <span class="n">port</span><span class="o">=</span><span class="mi">9090</span><span class="p">)</span>
+</code></pre></div>
+<p>HTTPS：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">httpd</span><span class="p">,</span> <span class="n">urls</span> <span class="o">=</span> <span class="n">file_server</span><span class="p">(</span><span class="n">path</span><span class="o">=</span><span class="s2">&quot;./share&quot;</span><span class="p">,</span> <span class="n">port</span><span class="o">=</span><span class="mi">5443</span><span class="p">,</span>
+                          <span class="n">bool_https</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">certfile</span><span class="o">=</span><span class="s2">&quot;cert.pem&quot;</span><span class="p">,</span>
+                          <span class="n">keyfile</span><span class="o">=</span><span class="s2">&quot;privkey.pem&quot;</span><span class="p">,</span> <span class="n">bool_run</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+</code></pre></div>
+<h2 id="页面与上传">页面与上传<a class="heading-anchor" href="#页面与上传" aria-label="复制锚点">#</a></h2>
+<ul>
+<li>目录页提供文件列表、下载链接、面包屑导航；</li>
+<li>上传表单使用 <code>multipart/form-data</code>，依赖 <code>python-multipart&gt;=0.0.34</code>（已作为基础依赖安装）；</li>
+<li>上传只允许写入共享目录内部，越界路径返回 500；</li>
+<li>启动/上传错误写入 <code>logs/fileserver.log</code>。</li>
+</ul>
+<h2 id="命令行等价用法">命令行等价用法<a class="heading-anchor" href="#命令行等价用法" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>fs<span class="w"> </span>./share<span class="w"> </span>-p<span class="w"> </span><span class="m">9090</span>
+</code></pre></div>
+<p>见 <a href="../core/cmdline.html">core/cmdline.md</a>。</p></article>
+    <nav class="pager" aria-label="上下篇导航"><a class="pager-link pager-prev" href="SQL/SQLITE.html"><span class="pager-label">上一篇</span><span class="pager-title">SQLiteop（SQLite）</span></a><a class="pager-link pager-next" href="FTP.html"><span class="pager-label">下一篇</span><span class="pager-title">FTP：Ftpserver / Ftpclient</span></a></nav>
+    <footer class="page-footer">hzgt 离线文档 · 由 helpers.py 生成</footer>
+  </main>
+  <aside class="toc" aria-label="本页目录"><div class="toc-inner"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-item toc-level-2"><a class="toc-link" href="#签名">签名</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#参数">参数</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#示例">示例</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#页面与上传">页面与上传</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#命令行等价用法">命令行等价用法</a></li></ul></div></aside>
+</div>
+<script src="../../assets/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>注册器：Func_Register / Class_Register · hzgt 文档</title>
+<meta name="description" content="导入：">
+<link rel="stylesheet" href="../../assets/style.css">
+</head>
+<body>
+<a class="skip-link" href="#content">跳到正文</a>
+<header class="topbar">
+  <button class="icon-btn nav-toggle" id="nav-toggle" type="button" aria-label="打开文档导航" aria-expanded="false">☰</button>
+  <a class="brand" href="../../index.html"><span class="brand-mark">hzgt</span><span class="brand-text">文档</span></a>
+  <div class="topbar-spacer"></div>
+  <label class="nav-filter-wrap">
+    <span class="nav-filter-icon">⌕</span>
+    <input class="nav-filter" id="nav-filter" type="search" placeholder="搜索文档…" autocomplete="off" aria-label="搜索文档">
+  </label>
+</header>
+<div class="layout with-toc">
+  <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+  <aside class="sidebar" id="sidebar"><nav class="sidebar-nav" aria-label="文档导航"><a class="nav-home" href="../../index.html"><span class="nav-home-icon">⌂</span>文档首页</a><div class="nav-group"><div class="nav-group-title"><span>hzgt</span><span class="nav-count">21</span></div><ul class="nav-list"><li><a class="nav-link" href="../README.html" title="hzgt 文档">索引</a></li><li class="nav-dir"><div class="nav-dir-title">core</div><ul class="nav-list"><li><a class="nav-link" href="../core/autoconfig.html" title="配置：AutoConfig / ConditionalDefault">autoconfig</a></li><li><a class="nav-link" href="../core/cmdline.html" title="命令行：cmdline">cmdline</a></li><li><a class="nav-link" href="../core/CONST.html" title="常量：CONST">CONST</a></li><li><a class="nav-link" href="../core/Decorator.html" title="装饰器：gettime / vargs / dual_support">Decorator</a></li><li><a class="nav-link" href="../core/fileop.html" title="文件：bitconv / getfsize / ensure_file / ensure_suffix / truncate_fname">fileop</a></li><li><a class="nav-link" href="../core/ipss.html" title="网络：getip / get_server_urls">ipss</a></li><li><a class="nav-link" href="../core/log.html" title="日志：set_log">log</a></li><li><a class="nav-link" href="../core/strop.html" title="字符串：pic / restrop">strop</a></li><li><a class="nav-link" href="../core/sysutils.html" title="系统：is_admin / run_cmd">sysutils</a></li><li><a class="nav-link" href="../core/Terminal.html" title="终端画布：TerminalCanvas">Terminal</a></li></ul></li><li class="nav-dir"><div class="nav-dir-title">tools</div><ul class="nav-list"><li class="nav-dir"><div class="nav-dir-title">SQL</div><ul class="nav-list"><li><a class="nav-link" href="SQL/MYSQL.html" title="Mysqlop（MySQL）">MYSQL</a></li><li><a class="nav-link" href="SQL/POSTGRES.html" title="Pgop（PostgreSQL）">POSTGRES</a></li><li><a class="nav-link" href="SQL/sqlhistory.html" title="SQLHistoryRecord 和 SQLHistory 类">sqlhistory</a></li><li><a class="nav-link" href="SQL/SQLITE.html" title="SQLiteop（SQLite）">SQLITE</a></li></ul></li><li><a class="nav-link" href="FileServer.html" title="文件服务：file_server">FileServer</a></li><li><a class="nav-link" href="FTP.html" title="FTP：Ftpserver / Ftpclient">FTP</a></li><li><a class="nav-link" href="INI.html" title="INI：readini / saveini">INI</a></li><li><a class="nav-link" href="MQTT.html" title="Mqttop（MQTT）">MQTT</a></li><li><a class="nav-link active" href="REGISTER.html" aria-current="page" title="注册器：Func_Register / Class_Register">REGISTER</a></li><li><a class="nav-link" href="SMTP.html" title="邮件：Smtpop">SMTP</a></li></ul></li></ul></div></nav></aside>
+  <main class="main" id="content">
+    <nav class="breadcrumb" aria-label="面包屑"><a href="../../index.html">首页</a><span class="crumb-sep">/</span><a href="../README.html">hzgt</a><span class="crumb-sep">/</span><span>tools</span><span class="crumb-sep">/</span><span class="crumb-current">注册器：Func_Register / Class_Register</span></nav>
+    <article class="markdown-body"><h1 id="注册器func_register--class_register">注册器：<code>Func_Register</code> / <code>Class_Register</code><a class="heading-anchor" href="#注册器func_register--class_register" aria-label="复制锚点">#</a></h1>
+<p>导入：</p>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">Func_Register</span><span class="p">,</span> <span class="n">Class_Register</span>
+</code></pre></div>
+<h2 id="构造">构造<a class="heading-anchor" href="#构造" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">Func_Register</span><span class="p">(</span><span class="n">initial</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+<span class="n">Class_Register</span><span class="p">(</span><span class="n">registry_name</span><span class="p">,</span> <span class="n">initial</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+</code></pre></div>
+<p>两者都是 <strong>只读映射</strong>（<code>collections.abc.Mapping</code>，不是 <code>dict</code> 子类），
+用 <code>register()</code> 或装饰器写入。</p>
+<h2 id="示例">示例<a class="heading-anchor" href="#示例" aria-label="复制锚点">#</a></h2>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">hzgt.tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">Func_Register</span><span class="p">,</span> <span class="n">Class_Register</span>
+
+<span class="n">handlers</span> <span class="o">=</span> <span class="n">Func_Register</span><span class="p">()</span>
+
+<span class="nd">@handlers</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">ping</span><span class="p">():</span>
+    <span class="k">return</span> <span class="s2">&quot;pong&quot;</span>
+
+<span class="nd">@handlers</span><span class="p">(</span><span class="s2">&quot;alias&quot;</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">pong</span><span class="p">():</span>
+    <span class="k">return</span> <span class="s2">&quot;ping&quot;</span>
+
+<span class="n">handlers</span><span class="p">[</span><span class="s2">&quot;ping&quot;</span><span class="p">]</span>          <span class="c1"># 取函数</span>
+<span class="nb">list</span><span class="p">(</span><span class="n">handlers</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span>     <span class="c1"># [&quot;ping&quot;, &quot;alias&quot;]</span>
+<span class="nb">len</span><span class="p">(</span><span class="n">handlers</span><span class="p">)</span>             <span class="c1"># 2</span>
+<span class="nb">isinstance</span><span class="p">(</span><span class="n">handlers</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span>  <span class="c1"># False</span>
+
+<span class="n">classes</span> <span class="o">=</span> <span class="n">Class_Register</span><span class="p">(</span><span class="s2">&quot;plugins&quot;</span><span class="p">)</span>
+
+<span class="nd">@classes</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">A</span><span class="p">:</span>
+    <span class="k">pass</span>
+
+<span class="nd">@classes</span><span class="p">(</span><span class="s2">&quot;bee&quot;</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">B</span><span class="p">:</span>
+    <span class="k">pass</span>
+</code></pre></div>
+<h2 id="成员">成员<a class="heading-anchor" href="#成员" aria-label="复制锚点">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th class="align-left">成员</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>register(target)</code></td><td class="align-left">手动注册；<code>@reg</code> / <code>@reg("name")</code> 均可</td></tr><tr><td class="align-left"><code>keys()</code> / <code>values()</code> / <code>items()</code></td><td class="align-left">视图</td></tr><tr><td class="align-left"><code>get(key, default=None)</code></td><td class="align-left">安全取值</td></tr><tr><td class="align-left"><code>__getitem__</code> / <code>__contains__</code> / <code>__iter__</code> / <code>__len__</code></td><td class="align-left">映射协议</td></tr><tr><td class="align-left">重复注册</td><td class="align-left">记录 <code>warning</code> 并覆盖</td></tr></tbody></table></div>
+<h2 id="注册目标校验">注册目标校验<a class="heading-anchor" href="#注册目标校验" aria-label="复制锚点">#</a></h2>
+<ul>
+<li><code>Func_Register</code> 只接受可调用对象；非可调用抛 <code>ValueError</code>。</li>
+<li><code>Class_Register</code> 只接受类；非类抛 <code>ValueError</code>。</li>
+<li>直接赋值 <code>reg[k] = v</code> 不公开支持（会绕过校验），请使用 <code>register</code> 或装饰器。</li>
+</ul>
+<div class="code-card"><div class="code-head"><span class="code-lang">python</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-python"><span class="n">handlers</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="s2">&quot;pong&quot;</span><span class="p">)(</span><span class="n">pong</span><span class="p">)</span>   <span class="c1"># 手动注册</span>
+<span class="n">handlers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;missing&quot;</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>     <span class="c1"># None</span>
+</code></pre></div>
+<h2 id="适用场景">适用场景<a class="heading-anchor" href="#适用场景" aria-label="复制锚点">#</a></h2>
+<ul>
+<li>命令 / 消息处理器按名称分发；</li>
+<li>插件类按名称注册后由配置选择；</li>
+<li>需要遍历所有已注册项但仍希望写入受控。</li>
+</ul></article>
+    <nav class="pager" aria-label="上下篇导航"><a class="pager-link pager-prev" href="MQTT.html"><span class="pager-label">上一篇</span><span class="pager-title">Mqttop（MQTT）</span></a><a class="pager-link pager-next" href="SMTP.html"><span class="pager-label">下一篇</span><span class="pager-title">邮件：Smtpop</span></a></nav>
+    <footer class="page-footer">hzgt 离线文档 · 由 helpers.py 生成</footer>
+  </main>
+  <aside class="toc" aria-label="本页目录"><div class="toc-inner"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-item toc-level-2"><a class="toc-link" href="#构造">构造</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#示例">示例</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#成员">成员</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#注册目标校验">注册目标校验</a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#适用场景">适用场景</a></li></ul></div></aside>
+</div>
+<script src="../../assets/app.js" defer></script>
+</body>
+</html>
