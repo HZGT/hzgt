@@ -19,7 +19,7 @@ hzgt -v
 | `hzgt docs` | 启动本地文档服务器 |
 | `hzgt ips` | 输出本机网络接口地址 |
 | `hzgt demos` | 运行示例程序（如 TerminalCanvas 演示） |
-| `hzgt install` | 把可选依赖安装到当前 Python 环境 |
+| `hzgt install` | 把可选依赖安装到当前 Python 环境（默认清华镜像） |
 
 全局选项：
 
@@ -134,11 +134,15 @@ hzgt demos terminal --diagnose   # 只看终端环境诊断
 ## `hzgt install`
 
 ```bash
-hzgt install [EXTRA] [-n/--dry-run]
+hzgt install [EXTRA] [PIP_ARGS]... [-n/--dry-run]
 ```
 
 把可选依赖安装到**当前解释器**（执行 `sys.executable -m pip install ...`），
 依赖定义与 `setup.py` 共用 `hzgt/__version/_extras.py`。
+
+默认使用清华镜像 `https://pypi.tuna.tsinghua.edu.cn/simple`；
+`EXTRA` 之外的参数原样传给 `pip install`。如果自己传了 `-i` / `--index-url`，
+就不再追加默认镜像。
 
 | EXTRA | 内容 |
 |---|---|
@@ -151,5 +155,7 @@ hzgt install [EXTRA] [-n/--dry-run]
 
 ```bash
 hzgt install mysql
-hzgt install all --dry-run   # 只查看会执行的命令
+hzgt install all --dry-run              # 只查看会执行的命令
+hzgt install mysql -U --no-cache-dir    # 额外参数透传给 pip
+hzgt install mysql -i https://pypi.org/simple   # 覆盖默认镜像
 ```

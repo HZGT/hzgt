@@ -8,7 +8,7 @@ from .__version import __version__
 
 version = __version__
 
-# core（ipss 依赖 psutil，psutil 为常规依赖，直接导入）
+
 from .core import (pic, restrop,
                    bitconv, getfsize, ensure_file, ensure_suffix, truncate_fname,
                    gettime, vargs, dual_support,

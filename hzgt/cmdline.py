@@ -221,7 +221,7 @@ def ftps(directory, res, port, perm, user, password, read_limit, write_limit):
 # =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
 @click.command(context_settings=__HELP_CTRL_SET_DICT, epilog="")
 @click.argument('directory', default=lambda: os.getcwd(), type=click.STRING, required=False)
-@click.option("-r", "--res", default=lambda: getip(-1, family="ipv4"), type=click.STRING,
+@click.option("-r", "--res", default="0.0.0.0", type=click.STRING,
               help="监听地址：可填 IP，或 hzgt ips 的索引（负数用 -- -3）", show_default="自动选择")
 @click.option("-p", "--port", default=9090, type=click.INT, help="监听端口", show_default=True)
 def fs(directory, res, port):
@@ -246,7 +246,7 @@ def fs(directory, res, port):
 # hzgt docs
 # =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
 @click.command(context_settings=__HELP_CTRL_SET_DICT, epilog="")
-@click.option("-r", "--res", default=lambda: getip(-1, family="ipv4"), type=click.STRING,
+@click.option("-r", "--res", default="0.0.0.0", type=click.STRING,
               help="监听地址：可填 IP，或 hzgt ips 的索引（负数用 -- -3）", show_default="自动选择")
 @click.option("-p", "--port", default=9091, type=click.INT, help="监听端口", show_default=True)
 @click.option("--open/--no-open", "open_browser", default=True,
@@ -567,16 +567,29 @@ def demos(name, args):
 # =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
 # hzgt install
 # =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-@click.command(context_settings=__HELP_CTRL_SET_DICT, epilog="")
+_TSINGHUA_INDEX = "https://pypi.tuna.tsinghua.edu.cn/simple"
+
+
+@click.command(
+    context_settings={**__HELP_CTRL_SET_DICT, "ignore_unknown_options": True},
+    epilog="",
+)
 @click.argument('extra', type=click.Choice(list(EXTRAS)), required=False)
 @click.option('-n', '--dry-run', is_flag=True, help='只显示安装命令，不实际执行')
-def install(extra, dry_run):
-    """把可选能力安装到当前 Python 环境。
+@click.argument('pip_args', nargs=-1, type=click.UNPROCESSED)
+def install(extra, dry_run, pip_args):
+    """把可选能力安装到当前 Python 环境（默认使用清华镜像）。
 
     \b
     EXTRA 可选：mysql / pg / pg2 / mqtt / ftp / all
-    hzgt install mysql          安装 MySQL 驱动
-    hzgt install all --dry-run  只查看会安装哪些包
+    hzgt install                     列出可用 EXTRA
+    hzgt install mysql               安装 MySQL 驱动
+    hzgt install all -U              额外参数原样传给 pip install
+    hzgt install mysql -i https://pypi.org/simple   覆盖默认镜像
+
+    \b
+    除 EXTRA 外的参数都会透传给 pip install，例如 -U/--upgrade、--no-cache-dir；
+    自己传了 -i/--index-url 时不再追加默认镜像。
     """
     if not extra:
         click.echo("可用 EXTRA：")
@@ -585,7 +598,18 @@ def install(extra, dry_run):
         return
 
     packages = EXTRAS[extra]
+    pip_args = list(pip_args)
     cmd = [sys.executable, '-m', 'pip', 'install', *packages]
+
+    # 用户显式指定镜像时以用户为准，否则默认清华源
+    has_index = any(
+        arg in ('-i', '--index-url') or arg.startswith(('--index-url=', '-i='))
+        for arg in pip_args
+    )
+    if not has_index:
+        cmd.extend(['-i', _TSINGHUA_INDEX])
+    cmd.extend(pip_args)
+
     click.echo(f"当前环境: {sys.executable}")
     click.echo("将要安装: " + " ".join(packages))
     click.echo("执行命令: " + " ".join(cmd))
