@@ -7,12 +7,12 @@ from .strop import pic, restrop
 from .fileop import bitconv, getfsize, ensure_file, ensure_suffix, truncate_fname
 
 # 装饰器 gettime 获取函数执行时间
-from .Decorator import gettime, vargs, dual_support
+from .decorator import gettime, vargs, dual_support
 
 # 日志
 from .log import set_log
 
-# IP 地址相关：ipss 依赖 psutil，psutil 为常规依赖，直接导入。
+# IP 地址相关
 from .ipss import getip, get_server_urls, clear_ip_cache
 
 # 自动配置类
@@ -21,7 +21,7 @@ from .autoconfig import ConditionalDefault, AutoConfig
 # cmd
 from .sysutils import is_admin, run_cmd
 # 终端画布：仅依赖标准库，直接导入。
-from .Terminal import TerminalCanvas
+from .terminal import TerminalCanvas
 
 
 __all__ = [

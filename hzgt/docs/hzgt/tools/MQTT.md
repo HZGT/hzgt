@@ -112,7 +112,7 @@ cli.publish_message('{"topic": "demo/temp", "json": {"value": 27}, "qos": 1}')
 
 #### `publish(topic, msg, qos=0, retain=False, properties=None, bool_log=True)`
 
-- `msg`：字符串（内部会按 `data_length` 编码限制检查）。
+- `msg`：字符串或 bytes，由 paho 负责编码发送；`data_length` 只限制消息缓存条数。
 - `properties`：MQTT 5.0 属性字典，支持标准名与友好名（如 `UserProperty`）。
 - 未连接时消息会进入 paho 队列，不会抛异常。
 
@@ -166,18 +166,18 @@ cli.subscribe("demo/#", func=on_msg, qos=1)
 @dataclass
 class MqttMessage:
     topic: str
-    payload: Union[str, bytes]
-    qos: int = 0
-    retain: bool = False
-    properties: Dict[str, Any] = {}
+    payload: bytes
+    qos: int
+    retain: bool
+    properties: Dict[str, Any]
     raw_properties: Any = None
-    timestamp: float = ...
+    timestamp: float = ...      # field(default_factory=time.time)
 ```
 
 - 可索引：`msg[0]`..`msg[5]`（越界 `IndexError`）。
 - 可迭代 / 解包为 6 元组。
 - `len(msg) == 6`；`msg.as_tuple()` 返回 6 元组。
-- `as_dict` 转换：`_messages_to_dict`（`apply(..., "as_dict": True)` 内部使用），payload 按 UTF-8 解码。
+- `as_dict` 转换：`apply(..., {"as_dict": True})` 内部调用 `_messages_to_dict`，payload 按 UTF-8 解码。
 
 ---
 

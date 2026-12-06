@@ -5,14 +5,14 @@
 ```python
 from hzgt.core import TerminalCanvas          # 直接导入（hzgt.core 顶层已导出）
 # 或
-from hzgt.core.Terminal import TerminalCanvas
+from hzgt.core.terminal import TerminalCanvas
 ```
 
 `TerminalCanvas` 在终端任意位置刷新文本，适合做面板 / 状态屏 / 轻量 TUI。
 ANSI 相关代码统一走两条路线，不在类里硬编码转义字面量：
 
 - **颜色 / 显示样式**（粗体、反色、前景背景色、RGB）→ [`restrop`](./strop.md)
-- **控制序列**（光标定位、清屏、清行、光标显隐、备用屏幕、窗口标题）→ 由 `Terminal` 模块的私有 `_xxx_seq()` 集中封装，对外只暴露语义方法（如 `set_title()`）；底层消费 [`CONST.ANSI`](./CONST.md)，调用方无需也不应直接下标 `ANSI`
+- **控制序列**（光标定位、清屏、清行、光标显隐、备用屏幕、窗口标题）→ 统一由内部实现模块 `hzgt.core._internal.ansi` 封装，对外只暴露语义方法（如 `set_title()`）；调用方无需也不应直接操作 ANSI 常量
 
 ## 设计要点
 

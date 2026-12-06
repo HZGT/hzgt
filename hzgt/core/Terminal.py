@@ -1,199 +1,42 @@
 # -*- coding: utf-8 -*-
-"""ANSI 终端画布：在屏幕任意位置刷新文本，复刻面板/TUI 效果。
+"""ANSI 终端画布：在屏幕任意位置刷新文本，实现面板 / TUI 效果。
 
-ANSI 相关代码统一走两条路线，不在本文件硬编码 ``\\033[...]`` 字面量：
+``TerminalCanvas`` 提供光标定位、清屏清行、光标显隐、备用屏幕、窗口标题、
+显示宽度计算与环境诊断；颜色和样式复用 :func:`hzgt.core.strop.restrop`。
 
-* 颜色 / 显示样式（粗体、反色、前景背景色、RGB） → :func:`hzgt.core.strop.restrop`
-* 控制序列（光标定位、清屏清行、光标显隐、备用屏幕、窗口标题等）
-  → 由本模块的 ``_xxx_seq()`` 私有函数集中封装，底层消费
-    :data:`hzgt.core.CONST.ANSI`；调用方只接触语义方法（如 :meth:`set_title`），
-    不直接下标 ``ANSI``，以集中维护并规避 ``.format`` 的花括号解析风险。
-
-本文件结构：
-    ┌─ 私有工具         _get_console_handle / _enable_ansi / _rebind_console / _ansi_len
-    ├─ 控制序列构造      _xxx_seq()  ← 唯一直接访问 CONST.ANSI 的区域
-    └─ 主类             TerminalCanvas   ← 所有能力集中在这里
-
-Demo 通过命令行运行（必须在系统终端里跑，不要在 IDE 的 Run/Output 窗口里跑）::
+Demo 需在系统终端中运行::
 
     hzgt demos terminal              # 跑 demo
     hzgt demos terminal --diagnose   # 只看环境诊断
 
-按 Ctrl+C 退出。不依赖 msvcrt，Windows 下走纯 ctypes + kernel32。
+按 Ctrl+C 退出。
 """
 
 import os
-import sys
-import time
 import shutil
+import sys
+
 import unicodedata
-from datetime import datetime
 
-from .CONST import ANSI
-from .strop import restrop
-
-
-# ============================================================
-# 私有工具
-# ============================================================
-
-def _get_console_handle(k32):
-    """拿一个可用于 SetConsoleMode 的控制台句柄（不走 msvcrt）。"""
-    # 优先标准输出句柄
-    try:
-        h = k32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
-        if h and h != -1:
-            return h
-    except Exception:
-        pass
-    # 再直接打开 CONOUT$ 设备
-    try:
-        GENERIC_RW = 0x80000000 | 0x40000000
-        SHARE_RW = 0x00000001 | 0x00000002
-        OPEN_EXISTING = 3
-        h = k32.CreateFileW("CONOUT$", GENERIC_RW, SHARE_RW, None, OPEN_EXISTING, 0, None)
-        if h and h != -1:
-            return h
-    except Exception:
-        pass
-    return None
-
-
-def _enable_ansi():
-    """Windows 下开启 VT 转义处理 + 切 UTF-8 代码页；其它平台空操作。"""
-    if os.name != "nt":
-        return
-    try:
-        import ctypes
-        k32 = ctypes.windll.kernel32
-    except Exception:
-        return
-    ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
-    try:
-        k32.SetConsoleOutputCP(65001)
-        k32.SetConsoleCP(65001)
-    except Exception:
-        pass
-    h = _get_console_handle(k32)
-    if not h:
-        return
-    try:
-        mode = ctypes.c_uint32()
-        if k32.GetConsoleMode(h, ctypes.byref(mode)):
-            k32.SetConsoleMode(h, mode.value | ENABLE_VIRTUAL_TERMINAL_PROCESSING)
-    except Exception:
-        pass
-
-
-def _rebind_console():
-    """stdout 被 IDE / 重定向 / 管道抓走时，尝试重新绑定到真实控制台。"""
-    try:
-        if sys.stdout.isatty():
-            return
-    except Exception:
-        pass
-    try:
-        if os.name == "nt":
-            sys.stdout = open("CONOUT$", "w", encoding="utf-8", buffering=1)
-        else:
-            sys.stdout = open("/dev/tty", "w", buffering=1)
-    except Exception as e:
-        print(f"[warn] rebind console failed: {e}", file=sys.__stderr__)
-
-
-def _ansi_len(text, i):
-    """text[i] 若是 ANSI 序列开头，返回该序列长度；否则返回 0。"""
-    if i >= len(text) or text[i] != _esc_char():
-        return 0
-    n = len(text)
-    j = i + 1
-    if j < n and text[j] == "[":
-        j += 1
-        while j < n and not ("\x40" <= text[j] <= "\x7e"):
-            j += 1
-        return (j + 1) - i
-    if j < n and text[j] in "()":
-        return min(3, n - i)
-    if j < n:
-        return 2
-    return 1
-
-
-# ============================================================
-# 控制序列构造 —— 本文件唯一直接访问 CONST.ANSI 的区域
-# 调用方一律走下面的语义函数，禁止散落 ANSI["..."] 字面量，
-# 以便集中维护、并把 .format 的花括号解析风险关在这一层。
-# ============================================================
-
-def _esc_char() -> str:
-    """ANSI 转义起始字符（单字符 ESC）。"""
-    return ANSI["ESC"]
-
-
-def _reset_seq() -> str:
-    """重置所有 SGR 属性（颜色/样式归位）。"""
-    return ANSI["RESET"]
-
-
-def _cursor_to_seq(row, col) -> str:
-    """光标定位到 (row, col)，1-based。"""
-    return ANSI["CURSOR_TO"].format(row, col)
-
-
-def _clear_screen_seq() -> str:
-    """清整屏并把光标归位到左上角。"""
-    return ANSI["CLEAR_SCREEN"]
-
-
-def _clear_line_seq() -> str:
-    """清除当前整行。"""
-    return ANSI["CLEAR_LINE"]
-
-
-def _clear_to_eol_seq() -> str:
-    """清除光标位置到行尾。"""
-    return ANSI["CLEAR_TO_EOL"]
-
-
-def _hide_cursor_seq() -> str:
-    """隐藏光标。"""
-    return ANSI["HIDE_CURSOR"]
-
-
-def _show_cursor_seq() -> str:
-    """显示光标。"""
-    return ANSI["SHOW_CURSOR"]
-
-
-def _alt_screen_on_seq() -> str:
-    """进入备用屏幕缓冲区。"""
-    return ANSI["ALT_SCREEN_ON"]
-
-
-def _alt_screen_off_seq() -> str:
-    """退出备用屏幕缓冲区，恢复原屏幕。"""
-    return ANSI["ALT_SCREEN_OFF"]
-
-
-def _save_cursor_seq() -> str:
-    """保存当前光标位置。"""
-    return ANSI["SAVE_CURSOR"]
-
-
-def _restore_cursor_seq() -> str:
-    """恢复上次保存的光标位置。"""
-    return ANSI["RESTORE_CURSOR"]
-
-
-def _set_title_seq(title: str) -> str:
-    """构造设置终端窗口标题的 OSC 0 序列。
-
-    用 ``str.replace`` 替换模板里的 ``{}`` 占位（仅替换第 1 处，即模板占位），
-    而不是 ``str.format``：后者会把标题中的 ``{`` / ``}`` / ``:`` 当成字段名
-    或格式说明符解析，含花括号的标题会抛错或输出错乱；``replace`` 则把标题
-    原样写入，花括号保留为字面量。
-    """
-    return ANSI["SET_TITLE"].replace("{}", title, 1)
+from ._internal.ansi import (
+    _ansi_len,
+    _get_console_handle,
+    _enable_ansi,
+    _rebind_console,
+    _esc_char,
+    _reset_seq,
+    _cursor_to_seq,
+    _clear_screen_seq,
+    _clear_line_seq,
+    _clear_to_eol_seq,
+    _hide_cursor_seq,
+    _show_cursor_seq,
+    _alt_screen_on_seq,
+    _alt_screen_off_seq,
+    _save_cursor_seq,
+    _restore_cursor_seq,
+    _set_title_seq,
+)
 
 
 # ============================================================
@@ -225,17 +68,17 @@ class TerminalCanvas:
         """
         if auto_init:
             # 必须先初始化环境（可能 rebind sys.stdout），再取默认 stream
-            TerminalCanvas.init_environment()
+            self.init_environment()
 
         self.stream = stream if stream is not None else sys.stdout
         try:
             self._is_tty = bool(self.stream.isatty())
-        except Exception:
+        except Exception as exc:
             self._is_tty = False
 
         self.hide_cursor = hide_cursor
-        self.alt_screen  = alt_screen
-        self._buf        = []          # 双缓冲
+        self.alt_screen = alt_screen
+        self._buf = []  # 双缓冲
 
     @staticmethod
     def init_environment():
@@ -483,4 +326,3 @@ class TerminalCanvas:
     def _write(self, s):
         self.stream.write(s)
         self.stream.flush()
-

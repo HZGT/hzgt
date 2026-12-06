@@ -18,7 +18,7 @@ from hzgt.core import gettime, vargs, dual_support
 
 | 参数 | 说明 |
 |---|---|
-| `precision` | 耗时保留小数位，允许 1-8，越界抛 `ValueError` |
+| `precision` | 耗时保留小数位，允许 0-9，越界抛 `ValueError` |
 | `date_format` | 时间格式 |
 
 ```python

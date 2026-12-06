@@ -4,8 +4,6 @@
 
 PostgreSQL 的字典 / JSON 封装，对外风格与 `Mysqlop` 一致：构造、`from_dict / from_json / open`、`apply(spec)`、增删改查、upsert、建删表、批量插入、分页、事务与 SQL 历史。
 
-驱动采用懒加载：模块导入时不会 `import psycopg / psycopg2`，环境里没装驱动也不会影响 `import hzgt`；真正连接时才给出安装提示。
-
 ---
 
 ## 1. 安装驱动
@@ -21,7 +19,7 @@ pip install psycopg2-binary
 `requirements.txt` 已包含 `psycopg2-binary`。两者都未安装时，调用 `connect()` / `open()` 会抛：
 
 ```text
-SQLExecutionError: 未检测到 PostgreSQL 驱动，请先安装：pip install "psycopg[binary]>=3.1" 或 pip install psycopg2-binary
+RuntimeError: 未检测到 PostgreSQL 驱动，请先安装：pip install "psycopg[binary]>=3.1" 或 pip install psycopg2-binary
 ```
 
 ---
@@ -102,7 +100,7 @@ with Pgop.open(cfg) as db:
 
 - 非事务模式下每条语句执行成功后自动提交。
 - 嵌套 `transaction()` 使用 `SAVEPOINT`：内层回滚只撤销内层，最外层才真正提交 / 回滚。
-- `transaction()` 内异常会回滚并包装为 `SQLExecutionError`（原异常在 `__cause__`）。
+- `transaction()` 内异常会回滚并包装为 `RuntimeError`（原异常在 `__cause__`）。
 
 ### 当前 schema
 
@@ -229,7 +227,7 @@ conditions = {
 - `record`：单个 dict 或 dict 列表（列表会生成一条多行 `INSERT`）。
 - `ignore_duplicates=True` → `ON CONFLICT DO NOTHING`。
 - `return_id=True` → 使用 `RETURNING "id"` 返回自增值；也可传 `returning="列名"`。
-- 异常：`ValueError`（参数非法）、`SQLExecutionError`（执行失败）。
+- 异常：`ValueError`（参数非法）、`RuntimeError`（执行失败）。
 
 ```python
 new_id = db.insert("t_user", {"name": "赵六", "age": 30}, return_id=True)
@@ -366,9 +364,9 @@ db.export_sql_history("logs/pg_history.json")
 
 | 场景 | 异常 |
 |---|---|
-| 驱动未安装 | `SQLExecutionError`（含安装命令提示） |
-| 连接失败 / 执行失败 | `SQLExecutionError`（`RuntimeError` 子类） |
-| `transaction()` 内异常 | `SQLExecutionError`（原异常在 `__cause__`） |
+| 驱动未安装 | `RuntimeError`（含安装命令提示） |
+| 连接失败 / 执行失败 | `RuntimeError` |
+| `transaction()` 内异常 | `RuntimeError`（原异常在 `__cause__`） |
 | 表名 / schema / 参数非法 | `ValueError` |
 | `attr_dict` 不是字典 | `TypeError` |
 | 未选择表却调用 `get_curtable()` | `RuntimeError` |
@@ -397,7 +395,7 @@ db.export_sql_history("logs/pg_history.json")
 
 | 协作者 | 职责 |
 |---|---|
-| `PGAdapter` | 懒加载驱动、建连、执行、字典化结果 |
+| `PGAdapter` | 选择驱动、建连、执行、字典化结果 |
 | `PGQueryBuilder` | 标识符转义、条件、CRUD / 建表 / upsert / join 的 SQL 生成 |
 | `_PGState` | 连接、当前 schema / 表、事务与 SAVEPOINT 栈 |
 | `_PGHistoryManager` | 历史写入、统计、导入导出 |

@@ -35,18 +35,17 @@ def run_cmd(_cmd, encoding=None, errors='replace', timeout=None,
 | `errors` | 解码错误策略，默认 `replace` |
 | `merge_stderr` | `True` 合并到 stdout；`False` 单独收集并附加到异常消息 |
 | `timeout` | 秒；超时抛 `TimeoutError`（已输出行仍会 yield） |
-| `check` | 非零返回码抛 `CommandError` |
+| `check` | 非零返回码抛 `RuntimeError` |
 
 ```python
 from hzgt.core import run_cmd
-from hzgt.exceptions import CommandError
 
 for line in run_cmd(["python", "-c", "print('hi')"], merge_stderr=False):
     print(line)
 
 try:
     list(run_cmd("exit 3"))
-except CommandError as e:
+except RuntimeError as e:
     print("failed:", e)
 ```
 

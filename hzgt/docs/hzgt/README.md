@@ -38,7 +38,7 @@ db = Mysqlop.from_dict({
 rows = db.apply({"action": "select", "table": "users",
                  "conditions": {"age": {"$gt": 18}}, "limit": 10})
 
-# PostgreSQL：驱动按需加载
+# PostgreSQL：构造、连接、插入
 pg = Pgop.open({"host": "127.0.0.1", "port": 5432,
                 "user": "postgres", "passwd": "123456", "database": "demo"})
 pg.apply({"action": "insert", "table": "users",
@@ -86,7 +86,6 @@ mysql = Mysqlop(host=cfg.MYSQL_HOST, port=cfg.MYSQL_PORT,
                 database=cfg.MYSQL_DATABASE)
 ```
 
-- 未安装 `python-dotenv`：跳过 `.env` 加载，仍可读取真实环境变量；
 - `.env` 不存在：跳过加载，使用配置类默认值；
 - 必填项（无默认值）缺失：抛出 `ValueError`；
 - 已存在的真实环境变量优先于 `.env` 中的同名项。
@@ -99,36 +98,35 @@ mysql = Mysqlop(host=cfg.MYSQL_HOST, port=cfg.MYSQL_PORT,
 
 | 文档 | 内容 |
 |---|---|
-| [tools/SQL/MYSQL.md](./tools/SQL/MYSQL.md) | `Mysqlop`：连接池、增删改查、事务、分页/分片、历史记录、字典入口 |
-| [tools/SQL/SQLITE.md](./tools/SQL/SQLITE.md) | `SQLiteop`：建表、增删改查、upsert、分页、事务、CSV、历史、字典入口 |
-| [tools/SQL/POSTGRES.md](./tools/SQL/POSTGRES.md) | `Pgop`：驱动按需加载、增删改查、upsert、分页、事务、历史、字典入口 |
-| [tools/SQL/sqlhistory.md](./tools/SQL/sqlhistory.md) | `SQLHistoryRecord` / `SQLHistory`：记录、查询、统计、导入导出 |
+| [tools/sql/mysql.md](./tools/sql/mysql.md) | `Mysqlop`：连接池、增删改查、事务、分页/分片、历史记录、字典入口 |
+| [tools/sql/sqlite.md](./tools/sql/sqlite.md) | `SQLiteop`：建表、增删改查、upsert、分页、事务、CSV、历史、字典入口 |
+| [tools/sql/postgres.md](./tools/sql/postgres.md) | `Pgop`：增删改查、upsert、分页、事务、历史、字典入口 |
+| [tools/sql/sqlhistory.md](./tools/sql/sqlhistory.md) | `SQLHistoryRecord` / `SQLHistory`：记录、查询、统计、导入导出 |
 
 ### 网络与服务
 
 | 文档 | 内容 |
 |---|---|
-| [tools/MQTT.md](./tools/MQTT.md) | `Mqttop`：连接、发布/订阅、消息缓存、字典入口 |
-| [tools/FTP.md](./tools/FTP.md) | `Ftpserver` / `Ftpclient`：用户、限速、上传下载、目录操作 |
-| [tools/FileServer.md](./tools/FileServer.md) | `file_server`：共享目录、上传、HTTPS、返回 `(httpd, urls)` |
-| [tools/SMTP.md](./tools/SMTP.md) | `Smtpop`：登录、收件人/附件、`send` / `send_mail` |
+| [tools/mqtt.md](./tools/mqtt.md) | `Mqttop`：连接、发布/订阅、消息缓存、字典入口 |
+| [tools/ftp.md](./tools/ftp.md) | `Ftpserver` / `Ftpclient`：用户、限速、上传下载、目录操作 |
+| [tools/fileserver.md](./tools/fileserver.md) | `file_server`：共享目录、上传、HTTPS、返回 `(httpd, urls)` |
+| [tools/smtp.md](./tools/smtp.md) | `Smtpop`：登录、收件人/附件、`send` / `send_mail` |
 
 ### 基础与工具
 
 | 文档 | 内容 |
 |---|---|
-| [core/CONST.md](./core/CONST.md) | 平台/用户/版本/编码常量与动态取值函数 |
-| [core/Decorator.md](./core/Decorator.md) | `gettime` / `vargs` / `dual_support` |
+| [core/decorator.md](./core/decorator.md) | `gettime` / `vargs` / `dual_support` |
 | [core/autoconfig.md](./core/autoconfig.md) | `AutoConfig` / `ConditionalDefault` 环境变量与 `.env` 配置 |
 | [core/sysutils.md](./core/sysutils.md) | `is_admin` / `run_cmd` |
 | [core/fileop.md](./core/fileop.md) | `bitconv` / `getfsize` / `ensure_file` / `ensure_suffix` / `truncate_fname` |
 | [core/ipss.md](./core/ipss.md) | `getip` / `get_server_urls` / 缓存 |
 | [core/log.md](./core/log.md) | `set_log`：控制台/文件/JSON/异步日志、动态字段与颜色边界 |
 | [core/strop.md](./core/strop.md) | `pic` / `restrop` |
-| [core/Terminal.md](./core/Terminal.md) | `TerminalCanvas`：ANSI 终端画布（光标定位 / 清屏 / 双缓冲渲染） |
+| [core/terminal.md](./core/terminal.md) | `TerminalCanvas`：ANSI 终端画布（光标定位 / 清屏 / 双缓冲渲染） |
 | [core/cmdline.md](./core/cmdline.md) | `hzgt ftps` / `hzgt fs` / `hzgt docs` / `hzgt ips` 命令行 |
-| [tools/INI.md](./tools/INI.md) | `readini` / `saveini`：嵌套字典与 INI 互转 |
-| [tools/REGISTER.md](./tools/REGISTER.md) | `Func_Register` / `Class_Register`：只读映射式注册器 |
+| [tools/ini.md](./tools/ini.md) | `readini` / `saveini`：嵌套字典与 INI 互转 |
+| [tools/register.md](./tools/register.md) | `Func_Register` / `Class_Register`：`Mapping` 式注册器 |
 
 ## 通用约定
 
@@ -138,18 +136,15 @@ mysql = Mysqlop(host=cfg.MYSQL_HOST, port=cfg.MYSQL_PORT,
 from hzgt.tools import Mysqlop, SQLiteop, Pgop, Mqttop, Ftpserver, Ftpclient
 from hzgt.tools import file_server, Smtpop, readini, saveini, Func_Register, Class_Register
 from hzgt.core import set_log, restrop, pic, getip, gettime, vargs, AutoConfig, TerminalCanvas
-from hzgt.exceptions import SQLExecutionError, CommandError, FtpError, MqttError
 ```
 
 ### 返回值与异常
 
 - 数据库 / MQTT 的 `apply` 返回统一字典，默认不抛异常（除非 `raise_on_error=True`）。
-- 直接调用底层方法时：
-  - SQL 连接/执行失败 → `SQLExecutionError`（同时是 `RuntimeError`）；
-  - 命令非零返回码 → `CommandError`（同时是 `RuntimeError`）；
-  - FTP → `FtpError`（同时是 `RuntimeError`）；
+- 直接调用底层方法失败时统一使用内置异常：
+  - SQL 连接/执行失败、命令非零返回码、FTP 连接/操作失败 → `RuntimeError`；
   - 参数不合法 → `ValueError`，索引越界 → `IndexError`。
-- 既可按具体异常类型捕获，也可统一捕获 `RuntimeError`。
+- 不再提供自定义异常类，统一捕获 `RuntimeError` 即可。
 
 ### 字典 / JSON / INI 入参
 
@@ -158,7 +153,7 @@ from hzgt.exceptions import SQLExecutionError, CommandError, FtpError, MqttError
   `{"postgres": {...}}`/`{"pg": {...}}`/`{"pgsql": {...}}`、`{"mqtt": {...}}` 下；
   段名大小写不敏感。
 - `action` 也可写成 `operation`。
-- `readini()` 的结果可直接传入 `from_dict()`，见 [tools/INI.md](./tools/INI.md)。
+- `readini()` 的结果可直接传入 `from_dict()`，见 [tools/ini.md](./tools/ini.md)。
 
 ### 日志颜色
 

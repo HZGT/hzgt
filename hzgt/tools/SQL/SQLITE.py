@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
 """SQLite 操作类与 SQL 构建器。
 
-提供建表、字典式增删改查、真实事务、批量写入、CSV 与备份；
-无事务时每条语句独立连接，事务/``with`` 上下文复用持久连接。
+提供建表、字典式增删改查、事务、批量写入、CSV 导入导出与数据库备份。
 """
 
 import re
@@ -11,12 +10,12 @@ from contextlib import contextmanager
 from logging import Logger
 from typing import Dict, Optional, Any, List, Tuple, Union
 
-from .sqlcore import SQLutilop, QueryBuilder, DBAdapter, JoinType
-from .sqlcore.conditions import build_where_clause
-from .sqlcore.spec import apply_spec
-from .sqlcore.constants import AVAILABLE_OPERATORS_UPPER
-from .sqlcore.sqlhistory import print_history_summary
-from .sqlcore.sqlite_runtime import (
+from .._internal.sqlcore import SQLutilop, QueryBuilder, DBAdapter, JoinType
+from .._internal.sqlcore.conditions import build_where_clause
+from .._internal.sqlcore.spec import apply_spec
+from .._internal.sqlcore.constants import AVAILABLE_OPERATORS_UPPER
+from .._internal.sqlcore.sqlhistory import print_history_summary
+from .._internal.sqlcore.sqlite_runtime import (
     SQLiteState,
     SQLiteHistoryManager,
     SQLiteConnectionManager,
@@ -25,9 +24,8 @@ from .sqlcore.sqlite_runtime import (
     SQLiteDataAccess,
     SQLiteMaintenance,
 )
-from .._dictutil import load_spec, ok, error, count_rows, select_section
+from .._internal.sqlcore.common import load_spec, select_section
 from ...core.log import set_log
-from ...exceptions import SQLExecutionError
 
 
 class SQLiteAdapter(DBAdapter):
@@ -106,7 +104,7 @@ class SQLiteAdapter(DBAdapter):
         except sqlite3.Error as e:
             if self.logger:
                 self.logger.error(f"执行SQL失败: {sql} | 参数: {params} | 错误: {e}")
-            raise SQLExecutionError(e) from e
+            raise RuntimeError(e) from e
         finally:
             if cursor:
                 cursor.close()
@@ -557,7 +555,7 @@ class SQLiteop(SQLutilop):
 
     这是唯一对外入口：内部按职责拆成连接 / 事务、语句执行、元数据与
     库表、数据操作、维护与历史记录等多个协作者（见
-    :mod:`hzgt.tools.SQL.sqlcore.sqlite_runtime`），``SQLiteop`` 只做组合与委托，
+    内部 SQLite 运行时模块），``SQLiteop`` 只做组合与委托，
     构造参数和全部公开方法签名保持不变。
 
     既可以直接调用 ``select/insert/update/delete`` 等方法，也可以用
@@ -680,7 +678,7 @@ class SQLiteop(SQLutilop):
         """事务上下文管理器。
 
         委托 :meth:`SQLiteConnectionManager.transaction`；异常时回滚并包装为
-        :data:`~hzgt.exceptions.SQLExecutionError`。``with db.transaction():``
+        内置 ``RuntimeError``。``with db.transaction():``
         用法不变，嵌套时只有最外层提交 / 回滚。
         """
         with self._conn_manager.transaction():
@@ -743,7 +741,7 @@ class SQLiteop(SQLutilop):
             - 写入/DDL 语句：影响行数（int）
 
         Raises:
-            SQLExecutionError: 执行失败
+            RuntimeError: 执行失败
         """
         return self._executor.execute(sql, args)
 

@@ -1,19 +1,14 @@
 # -*- coding: utf-8 -*-
 """三方言共用的 ``apply(spec)`` 动作分发。
 
-MySQL / SQLite / PostgreSQL 的 ``apply`` 原本是三份几乎相同的 if/elif
-链，差异只在：
-
-- MySQL 的 ``select`` 多支持 ``stream/size``，``execute`` 走内部执行器；
-- SQLite 的建表参数是 ``if_not_exists``，批量参数是 ``batch_size``；
-- MySQL / PostgreSQL 的建表支持 ``bool_id/bool_autoselect``。
-
-这里收敛为一份分发器，各方言入口只保留一行委托，公开签名不变。
+按 ``action`` 调用 MySQL / SQLite / PostgreSQL 操作对象的公开方法，
+返回统一的 ``{"ok", "action", "data", "count", "error"}`` 结构；
+``dialect`` 参数用于处理各方言在少量参数名和默认值上的差异。
 """
 
 from typing import Any, Dict, Union
 
-from ..._dictutil import load_spec, ok, error, count_rows
+from .common import load_spec, ok, error, count_rows
 
 
 def apply_spec(op, spec: Union[Dict[str, Any], str], raise_on_error: bool = False,

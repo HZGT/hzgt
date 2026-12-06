@@ -68,7 +68,7 @@ db = Mysqlop.open('{"host":"127.0.0.1","port":3306,"user":"root","passwd":"12345
 | `transaction()` | 上下文管理器 | `with db.transaction(): ...`，异常自动回滚 |
 | `__enter__` / `__exit__` | — | `with Mysqlop(...) as db:` 自动连接/提交/关闭 |
 
-`connect()` 失败抛 `SQLExecutionError`；`with db.transaction()` 内异常会回滚，并把原异常包装为 `SQLExecutionError` 后抛出（原异常保留在 `__cause__`，`except RuntimeError` 仍然有效）。
+`connect()` 失败抛 `RuntimeError`；`with db.transaction()` 内异常会回滚，并把原异常包装为 `RuntimeError` 后抛出（原异常保留在 `__cause__`，`except RuntimeError` 仍然有效）。
 
 ---
 
@@ -209,7 +209,7 @@ conditions = {
 - `record`：单个 dict 或 dict 列表。
 - `ignore_duplicates=True` → `INSERT IGNORE`。
 - `return_id=True` → 返回最后插入 ID，否则返回 `None`。
-- 异常：`ValueError`（参数非法）、`SQLExecutionError`（执行失败）。
+- 异常：`ValueError`（参数非法）、`RuntimeError`（执行失败）。
 
 ```python
 new_id = db.insert("t_user", {"name": "赵六", "age": 30}, return_id=True)
@@ -329,7 +329,7 @@ total = sum(db.shard_query("t_log", "id", shard_size=5000, process_func=handle))
 
 | 场景 | 异常 |
 |---|---|
-| 连接失败 / 执行失败 | `SQLExecutionError`（`RuntimeError` 子类） |
+| 连接失败 / 执行失败 | `RuntimeError` |
 | 表名/条件/参数非法 | `ValueError` |
 | 当前未选表却调用依赖表的方法 | `RuntimeError` |
 | 连接池等待超时 | `RuntimeError("连接池已满，无法获取连接")` |
@@ -353,7 +353,7 @@ total = sum(db.shard_query("t_log", "id", shard_size=5000, process_func=handle))
 对外入口为 `Mysqlop`，构造参数、公开方法签名、返回值与异常行为保持一致；
 `from_dict / from_json / open / apply` 与直接调用底层方法并存。
 
-内部实现位于 `hzgt/tools/SQL/sqlcore/mysql_runtime.py`，按职责拆分：
+内部实现按职责拆分：
 
 | 协作者 | 职责 |
 |---|---|

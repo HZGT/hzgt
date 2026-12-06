@@ -1,12 +1,12 @@
 """SQL 子包：MySQL / SQLite / PostgreSQL 操作类、SQL 构建器与历史记录。"""
 
-from .sqlcore import JoinType, SQLExecutionStatus
+from .._internal.sqlcore import JoinType, SQLExecutionStatus
 
-from .MYSQL import Mysqlop
-from .SQLITE import SQLiteop
-from .POSTGRES import Pgop
+from .mysql import Mysqlop
+from .sqlite import SQLiteop
+from .postgres import Pgop
 
-from .sqlcore.sqlhistory import SQLHistoryRecord, SQLHistory
+from .._internal.sqlcore.sqlhistory import SQLHistoryRecord, SQLHistory
 
 __all__ = [
     "Mysqlop", "SQLiteop", "Pgop",

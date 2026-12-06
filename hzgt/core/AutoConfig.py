@@ -9,42 +9,14 @@ import json
 import os
 import re
 import sys
-import threading
 from collections.abc import Mapping
-from functools import lru_cache
-from typing import Any, Dict, Iterator, Type, TypeVar, get_type_hints, List, Set, Tuple, Union, get_args, get_origin
+from typing import Any, Dict, Iterator, Type, TypeVar, List, Set, Tuple, Union, get_args, get_origin
 
-# python-dotenv 为常规依赖，顶层直接导入。
 from dotenv import load_dotenv
 
+from ._internal.reflect import _cached_type_hints, _ThreadLocalStack
+
 T = TypeVar('T', bound='AutoConfig')
-
-
-@lru_cache(maxsize=None)
-def _cached_type_hints(cls: type) -> Dict[str, Any]:
-    """按类缓存 get_type_hints 的结果（类的类型注解在运行期不会变化）。"""
-    return get_type_hints(cls)
-
-
-class _ThreadLocalStack:
-    """线程局部的防递归集合（替换原来的类级 set，避免多线程互相干扰）。"""
-
-    def __init__(self):
-        self._local = threading.local()
-
-    def _stack(self) -> Set[Any]:
-        if not hasattr(self._local, "stack"):
-            self._local.stack = set()
-        return self._local.stack
-
-    def __contains__(self, item: Any) -> bool:
-        return item in self._stack()
-
-    def add(self, item: Any) -> None:
-        self._stack().add(item)
-
-    def remove(self, item: Any) -> None:
-        self._stack().discard(item)
 
 
 class ConditionalDefault:

@@ -4,7 +4,7 @@
 
 SQLite 的字典 / JSON 封装：建表、增删改查、upsert、分页、事务、批量、CSV、备份与 SQL 历史。
 
-`SQLiteop` 仍是唯一对外入口；内部按「状态 / 历史 / 连接与事务 / 执行 / 元数据与库表 / 数据操作 / 维护」拆到了 `sqlcore/sqlite_runtime.py`，构造参数和公开方法签名保持不变（见第 7 节）。
+`SQLiteop` 仍是唯一对外入口；内部按「状态 / 历史 / 连接与事务 / 执行 / 元数据与库表 / 数据操作 / 维护」拆到了内部运行时模块，构造参数和公开方法签名保持不变（见第 7 节）。
 
 ---
 
@@ -50,7 +50,7 @@ with SQLiteop("demo.db") as db:
 
 - 无事务时每条语句使用独立短连接并立即提交。
 - 嵌套事务只有最外层结束时才真正提交 / 回滚；内层异常会回滚整个最外层事务。
-- `transaction()` 内异常会回滚并包装为 `SQLExecutionError`（原异常保留在 `__cause__`）。
+- `transaction()` 内异常会回滚并包装为 `RuntimeError`（原异常保留在 `__cause__`）。
 
 ---
 
@@ -286,12 +286,12 @@ db.enable_history = False          # 关闭后续记录
 
 | 场景 | 异常 |
 |---|---|
-| SQL 执行失败 / 表不存在 | `SQLExecutionError`（`RuntimeError` 子类） |
-| `transaction()` 内异常 | `SQLExecutionError`（原异常在 `__cause__`） |
+| SQL 执行失败 / 表不存在 | `RuntimeError` |
+| `transaction()` 内异常 | `RuntimeError`（原异常在 `__cause__`） |
 | 批量记录字段不一致 | `ValueError` |
 | 表名非法 / 未指定表 | `ValueError` |
 | 未选择表却调用 `get_curtable()` | `RuntimeError` |
-| CSV / 脚本 / 备份失败 | `RuntimeError`（SQL 错误保留为 `SQLExecutionError`） |
+| CSV / 脚本 / 备份失败 | `RuntimeError` |
 
 `apply()` 默认捕获为 `{"ok": False, "error": "..."}`，不抛异常。
 
@@ -300,7 +300,7 @@ db.enable_history = False          # 关闭后续记录
 ## 6. 行为约定
 
 - `apply` 的 `update/delete` 会把影响行数同时写入 `data` 和 `count`。
-- `transaction()` 内的异常会包装为 `SQLExecutionError`（继承 `RuntimeError`）。
+- `transaction()` 内的异常会包装为 `RuntimeError`（继承 `RuntimeError`）。
 - 提供 `upsert`、`paginate`、`get_curdb/get_curtable` 与整套历史记录方法。
 - 历史记录默认开启（仅内存、上限 100 条）；不需要时设 `db.enable_history = False`。
 - `batch_insert` 默认逐批提交；需要整批原子性时显式传 `atomic=True`。
@@ -308,13 +308,13 @@ db.enable_history = False          # 关闭后续记录
 - `with db.transaction()` 为真实事务；`with SQLiteop(...)` 会持有连接。
 - `get_tables()` 空库返回 `[]`。
 - CSV 统一使用 UTF-8；GBK 文件需先转码。
-- `JoinType` 统一为 `sqlcore.JoinType`，`JoinType.FULL.value == "FULL JOIN"`。
+- `JoinType` 统一为 `hzgt.tools.JoinType`，`JoinType.FULL.value == "FULL JOIN"`。
 
 ---
 
 ## 7. 内部结构
 
-`SQLiteop` 组合 `hzgt/tools/SQL/sqlcore/sqlite_runtime.py` 中的协作者，自身负责对外转发：
+`SQLiteop` 组合内部协作者，自身负责对外转发：
 
 | 协作者 | 职责 |
 |---|---|

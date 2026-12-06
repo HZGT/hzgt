@@ -1,31 +1,25 @@
 # -*- coding: utf-8 -*-
 """PostgreSQL 操作类与 SQL 构建器。
 
-``Pgop`` 与 :class:`hzgt.tools.SQL.MYSQL.Mysqlop` 保持一致的对外风格：
+``Pgop`` 与 :class:`hzgt.tools.sql.mysql.Mysqlop` 保持一致的对外风格：
 构造、``from_dict/from_json/open``、``apply(spec)``、字典式增删改查、
-upsert、建删表、批量插入、分页、事务与 SQL 历史记录。
-
-驱动采用懒加载：模块导入时不会 import ``psycopg`` / ``psycopg2``，
-因此环境里没装驱动也不会让 ``import hzgt`` 失败；真正连接时才给出明确的
-安装提示。优先使用 psycopg（v3），回退到 psycopg2。
+upsert、建删表、批量插入、分页、事务与 SQL 历史记录；优先使用
+psycopg（v3）驱动，并可回退到 psycopg2。
 """
 
 import re
 import time
 from contextlib import contextmanager
-from datetime import datetime
 from logging import Logger
 from typing import Any, Dict, List, Optional, Tuple, Union
 
-from .sqlcore import SQLutilop, QueryBuilder, DBAdapter, JoinType
-from .sqlcore.conditions import build_where_clause
-from .sqlcore.spec import apply_spec
-from .sqlcore.constants import AVAILABLE_OPERATORS_UPPER
-from .sqlcore.sqlhistory import (SQLHistory, SQLHistoryRecord, SQLHistoryManager,
-                                 print_history_summary)
-from .._dictutil import load_spec, ok, error, count_rows, select_section
+from .._internal.sqlcore.common import load_spec, select_section
+from .._internal.sqlcore import SQLutilop, QueryBuilder, DBAdapter, JoinType
+from .._internal.sqlcore.conditions import build_where_clause
+from .._internal.sqlcore.spec import apply_spec
+from .._internal.sqlcore.sqlhistory import (SQLHistoryManager,
+                                            print_history_summary)
 from ...core.log import set_log
-from ...exceptions import SQLExecutionError
 
 __all__ = ["Pgop", "PGAdapter", "PGQueryBuilder"]
 
@@ -41,13 +35,13 @@ _INT_TYPES = {'INT', 'INTEGER', 'BIGINT', 'SMALLINT',
 
 
 def _load_driver() -> Tuple[str, Any]:
-    """懒加载 PostgreSQL 驱动，优先 psycopg(v3)，回退 psycopg2。
+    """返回 PostgreSQL 驱动模块，优先 psycopg(v3)，回退 psycopg2。
 
     Returns:
         ``(驱动名, 模块对象)``。
 
     Raises:
-        SQLExecutionError: 两种驱动都未安装时，给出明确的安装命令。
+        RuntimeError: 两种驱动都未安装时，给出明确的安装命令。
     """
     global _DRIVER_CACHE
     if _DRIVER_CACHE is not None:
@@ -65,7 +59,7 @@ def _load_driver() -> Tuple[str, Any]:
         _DRIVER_CACHE = ("psycopg2", psycopg2)
         return _DRIVER_CACHE
     except ImportError as exc:
-        raise SQLExecutionError(
+        raise RuntimeError(
             "未检测到 PostgreSQL 驱动，请先安装："
             "pip install \"psycopg[binary]>=3.1\" 或 pip install psycopg2-binary"
         ) from exc
@@ -80,7 +74,7 @@ def _rows_to_dicts(cursor) -> List[Dict[str, Any]]:
 
 
 class PGAdapter(DBAdapter):
-    """PostgreSQL 数据库适配器实现（驱动懒加载）。"""
+    """PostgreSQL 数据库适配器实现。"""
 
     def __init__(self, host: str, port: int, user: str, passwd: str,
                  database: Optional[str] = None, schema: str = "public",
@@ -113,7 +107,7 @@ class PGAdapter(DBAdapter):
         """建立一条 PostgreSQL 连接（此时才加载驱动）。
 
         Raises:
-            SQLExecutionError: 驱动缺失或连接失败。
+            RuntimeError: 驱动缺失或连接失败。
         """
         _, driver = _load_driver()
         try:
@@ -129,12 +123,12 @@ class PGAdapter(DBAdapter):
             if self.logger:
                 self.logger.debug("PostgreSQL数据库连接已建立")
             return connection
-        except SQLExecutionError:
+        except RuntimeError:
             raise
         except Exception as e:
             if self.logger:
                 self.logger.error(f"PostgreSQL连接失败: {e}")
-            raise SQLExecutionError(f"PostgreSQL数据库连接失败: {e}") from e
+            raise RuntimeError(f"PostgreSQL数据库连接失败: {e}") from e
 
     @staticmethod
     def _set_search_path(connection, schema: str) -> None:
@@ -172,7 +166,7 @@ class PGAdapter(DBAdapter):
             (结果集, 影响行数)
 
         Raises:
-            SQLExecutionError: 执行失败
+            RuntimeError: 执行失败
         """
         cursor = None
         try:
@@ -183,7 +177,7 @@ class PGAdapter(DBAdapter):
         except Exception as e:
             if self.logger:
                 self.logger.error(f"执行SQL失败: {sql} | 参数: {params} | 错误: {e}")
-            raise SQLExecutionError(e) from e
+            raise RuntimeError(e) from e
         finally:
             if cursor:
                 cursor.close()
@@ -577,7 +571,7 @@ class _PGConnectionManager:
                     self._history.record(
                         sql="-- CONNECT FAILED", status=_ERROR_STATUS(),
                         error_message=str(e), user_tag="数据库连接失败")
-                    raise SQLExecutionError(
+                    raise RuntimeError(
                         f"PostgreSQL连接失败, 重试{self._reconnect_retries}次后仍不可用: {e}"
                     ) from e
                 time.sleep(min(attempt, 3))
@@ -673,13 +667,13 @@ class _PGConnectionManager:
 
     @contextmanager
     def transaction(self):
-        """事务上下文管理器，异常时回滚并包装为 ``SQLExecutionError``。"""
+        """事务上下文管理器，异常时回滚并包装为 ``RuntimeError``。"""
         self.begin_transaction()
         try:
             yield
         except Exception as e:
             self.end_transaction(commit=False)
-            raise SQLExecutionError(e) from e
+            raise RuntimeError(e) from e
         else:
             self.end_transaction(commit=True)
 
@@ -703,7 +697,7 @@ class _PGConnectionManager:
 
 def _ERROR_STATUS():
     """延迟导入错误状态，避免模块顶部额外依赖。"""
-    from .sqlcore import SQLExecutionStatus
+    from .._internal.sqlcore import SQLExecutionStatus
     return SQLExecutionStatus.ERROR
 
 
@@ -729,9 +723,9 @@ class _PGExecutor:
         其余返回影响行数。
 
         Raises:
-            SQLExecutionError: 执行失败。
+            RuntimeError: 执行失败。
         """
-        from .sqlcore import SQLExecutionStatus
+        from .._internal.sqlcore import SQLExecutionStatus
 
         start_time = time.time()
         for attempt in range(2):
@@ -774,7 +768,7 @@ class _PGExecutor:
                     status=SQLExecutionStatus.ERROR, error_message=str(e),
                     user_tag=user_tag,
                 )
-                raise SQLExecutionError(e) from e
+                raise RuntimeError(e) from e
             finally:
                 if cursor:
                     cursor.close()
@@ -786,7 +780,7 @@ class _PGExecutor:
         rows = self.execute_sql(sql, args, user_tag=user_tag)
         # execute_sql 已记录成功 / 失败历史；这里只处理形状
         if not isinstance(rows, list):
-            raise SQLExecutionError(
+            raise RuntimeError(
                 f"查询未返回结果集: {sql} | 影响行数: {rows}")
 
         if bool_dict:
@@ -804,7 +798,7 @@ class _PGExecutor:
     def executemany_sql(self, sql: str, args_list: List[Union[tuple, dict]],
                         user_tag: Optional[str] = None) -> Any:
         """批量执行 SQL，返回影响行数；空列表返回 ``None``。"""
-        from .sqlcore import SQLExecutionStatus
+        from .._internal.sqlcore import SQLExecutionStatus
 
         if not args_list:
             return None
@@ -833,7 +827,7 @@ class _PGExecutor:
                 start_time=start_time, status=SQLExecutionStatus.ERROR,
                 error_message=str(e), user_tag=user_tag,
             )
-            raise SQLExecutionError(e) from e
+            raise RuntimeError(e) from e
         finally:
             if cursor:
                 cursor.close()
@@ -1033,7 +1027,7 @@ class Pgop(SQLutilop):
             查询 / ``RETURNING`` 返回字典列表；写入 / DDL 返回影响行数。
 
         Raises:
-            SQLExecutionError: 执行失败。
+            RuntimeError: 执行失败。
         """
         return self._executor.execute_sql(sql, args)
 
@@ -1069,7 +1063,7 @@ class Pgop(SQLutilop):
             if not self._state.in_transaction:
                 self._state.connection.commit()
         except Exception as e:
-            raise SQLExecutionError(f"无法切换到 schema {dbname}: {e}") from e
+            raise RuntimeError(f"无法切换到 schema {dbname}: {e}") from e
         finally:
             cursor.close()
 
@@ -1156,7 +1150,7 @@ class Pgop(SQLutilop):
         Raises:
             ValueError: 表名或列定义不合法。
             TypeError: ``attr_dict`` 不是字典。
-            SQLExecutionError: 建表 / 建索引失败。
+            RuntimeError: 建表 / 建索引失败。
         """
         if not re.match(r'^[a-zA-Z0-9_]+$', tablename):
             self.logger.error("表名无效, 只能包含字母、数字和下划线")

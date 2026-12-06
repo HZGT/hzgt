@@ -9,15 +9,18 @@ from hzgt.tools import Smtpop
 ## 构造
 
 ```python
-Smtpop(host, port, user, passwd, use_ssl=False, logger=None)
+Smtpop(host, port, user, passwd, use_ssl=None, logger=None, timeout=30.0)
 ```
 
 | 参数 | 说明 |
 |---|---|
 | `host` / `port` | SMTP 服务器与端口 |
 | `user` / `passwd` | 登录账号 / 授权码或密码 |
-| `use_ssl` | `True` 用 `SMTP_SSL`（常见 465）；`False` 用 STARTTLS（常见 587） |
+| `use_ssl` | `True` 用 `SMTP_SSL`（常见 465）；`False` 用 STARTTLS（常见 587）；`None` 时按端口推断（465 为 SSL，587/25 为 STARTTLS） |
 | `logger` | 自定义 logger，默认 `set_log("hzgt.smtp", logs/smtp)` |
+| `timeout` | 连接超时秒数，默认 `30.0` |
+
+标准端口与 `use_ssl` 冲突时以端口为准，并记录一条 `warning` 自动纠正。
 
 ## 方法
 

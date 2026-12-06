@@ -3,9 +3,6 @@
 
 支持 MQTT 3.1/3.1.1/5.0、按主题缓存消息、自定义回调、遗嘱消息与
 MQTT 5.0 属性；对外提供字典/JSON 式 ``apply`` 入口。
-
-``paho-mqtt`` 采用按需加载：导入本模块或 ``from hzgt.tools import Mqttop``
-不会拉起驱动，首次实例化 / 调用时才导入。
 """
 
 from __future__ import annotations
@@ -16,17 +13,48 @@ import random
 import string
 import threading
 import time
-from dataclasses import dataclass, field
+from collections.abc import Mapping
 from logging import Logger
 from typing import Literal, Dict, Optional, Any, Union, List
 
-from ._dictutil import load_spec, ok, error, select_section
-from ..core.Decorator import vargs
+from ..core.decorator import vargs
 from ..core.log import set_log
+from ._internal.mqtt_types import MqttMessage, _message_to_dict, _messages_to_dict
+
+
+def _load_spec(spec: Union[str, bytes, bytearray, Mapping]) -> Dict[str, Any]:
+    """把 dict / Mapping 或 JSON 字符串规范化为 dict。"""
+    if isinstance(spec, Mapping):
+        return dict(spec)
+    if isinstance(spec, (str, bytes, bytearray)):
+        data = json.loads(spec)
+        if not isinstance(data, dict):
+            raise ValueError("spec 必须是 JSON 对象")
+        return data
+    raise TypeError(f"spec 必须是 dict / Mapping 或 JSON 字符串, 得到 {type(spec).__name__}")
+
+
+def _ok(action: str, data: Any = None, count: Optional[int] = None) -> Dict[str, Any]:
+    """构造成功返回结构。"""
+    return {"ok": True, "action": action, "data": data, "count": count, "error": None}
+
+
+def _error(action: str, exc: BaseException) -> Dict[str, Any]:
+    """构造失败返回结构。"""
+    return {"ok": False, "action": action, "data": None, "count": None, "error": str(exc)}
+
+
+def _select_section(data: Dict[str, Any], *names: str) -> Dict[str, Any]:
+    """按段名从配置字典中取子配置（大小写不敏感），未命中时原样返回。"""
+    wanted = {name.lower() for name in names}
+    for key, value in data.items():
+        if isinstance(key, str) and key.lower() in wanted and isinstance(value, dict):
+            return value
+    return data
 
 
 def __getattr__(name):
-    """按需加载 paho-mqtt 符号（首次访问时导入并缓存）。"""
+    """按名称提供 paho-mqtt 符号（首次访问时导入并缓存）。"""
     if name == "mqtt":
         import paho.mqtt.client as mqtt
         globals()[name] = mqtt
@@ -53,76 +81,6 @@ def __getattr__(name):
 0x04 - 连接已拒绝, 无效的用户名或密码(Connection Refused, Bad User Name or Password): 客户端提供的用户名或密码无效
 0x05 - 连接已拒绝, 未授权(Connection Refused, Not Authorized): 客户端没有被授权连接到服务器
 """
-
-
-@dataclass
-class MqttMessage:
-    """
-    MQTT 消息封装类, 支持索引访问、迭代和字符串表示.
-    """
-    topic: str
-    payload: bytes
-    qos: int
-    retain: bool
-    properties: Dict[str, Any]          # 存储所有 MQTT 5.0 属性(键为属性名, 值为对应类型的值)
-    raw_properties: Optional[Properties] = None  # 原始 Properties 对象(仅 V5 有效)
-    timestamp: float = field(default_factory=time.time)
-
-    # 索引/解包顺序: 0->topic, 1->payload, 2->qos, 3->retain, 4->properties, 5->timestamp
-    _FIELDS = ('topic', 'payload', 'qos', 'retain', 'properties', 'timestamp')
-
-    # ---------- 索引访问 ----------
-    def __getitem__(self, index: int):
-        if not isinstance(index, int) or index < 0 or index >= len(self._FIELDS):
-            raise IndexError(f"Index 的值应为 0-5, 但 Index 为 {index}")
-        return getattr(self, self._FIELDS[index])
-
-    def __len__(self) -> int:
-        return len(self._FIELDS)
-
-    # ---------- 迭代器(支持解包和循环)----------
-    def __iter__(self):
-        for field_name in self._FIELDS:
-            yield getattr(self, field_name)
-
-    def as_tuple(self) -> tuple:
-        """返回 6 元组视图 (topic, payload, qos, retain, properties, timestamp)."""
-        return tuple(self)
-
-    # ---------- 字符串表示 ----------
-    def __str__(self) -> str:
-        return (f"MqttMessage(topic={self.topic!r}, payload={self.payload!r}, "
-                f"qos={self.qos}, retain={self.retain}, "
-                f"properties={self.properties}, timestamp={self.timestamp:.3f})")
-
-
-def _message_to_dict(message: "MqttMessage") -> Dict[str, Any]:
-    """把 MqttMessage 转换为可 JSON 序列化的字典（payload 按 utf-8 解码）。"""
-    payload = message.payload
-    if isinstance(payload, (bytes, bytearray)):
-        payload = payload.decode("utf-8", errors="replace")
-    return {
-        "topic": message.topic,
-        "payload": payload,
-        "qos": message.qos,
-        "retain": message.retain,
-        "properties": message.properties,
-        "timestamp": message.timestamp,
-    }
-
-
-def _messages_to_dict(result):
-    """把 getdata 的四种返回形态递归转换为字典/列表。"""
-    if result is None:
-        return None
-    if isinstance(result, MqttMessage):
-        return _message_to_dict(result)
-    if isinstance(result, list):
-        return [_message_to_dict(item) for item in result]
-    if isinstance(result, dict):
-        return {topic: [_message_to_dict(item) for item in items]
-                for topic, items in result.items()}
-    return result
 
 
 class Mqttop:
@@ -237,21 +195,18 @@ class Mqttop:
                  transport: Literal["tcp", "websockets", "unix"] = "tcp", protocol: Literal[3, 4, 5] = 3,
                  logger: Logger = None):
         """
-        调用 self.publish() 函数发布信息
+        初始化 MQTT 客户端；此时不会建立网络连接，调用 :meth:`start` 后才连接。
 
-        + protocol:
-            - 3 -- MQTTv31
-            - 4 -- MQTTv311
-            - 5 -- MQTTv5
-
-        :param host: MQTT服务器IP地址
-        :param port: MQTT端口
-        :param user: 选填, 账号
-        :param passwd: 选填, 密码
-        :param clientid: 可选, "客户端"用户名 为空将随机
-        :param data_length: 缓存数据列表的长度 默认为100
-        :param protocol: MQTT协议版本 支持 3(v31) 4(v311) 5(v5)
-        :param logger: 日志记录器
+        :param host: MQTT 服务器地址，不能为空
+        :param port: MQTT 服务端口
+        :param user: 用户名，可为空
+        :param passwd: 密码，可为空
+        :param clientid: 客户端 ID，为空时随机生成
+        :param data_length: 每个主题最多缓存的消息条数，默认 100
+        :param transport: 传输方式，``tcp`` / ``websockets`` / ``unix``
+        :param protocol: MQTT 协议版本，3 = v3.1，4 = v3.1.1，5 = v5
+        :param logger: 日志记录器，默认使用 ``hzgt.mqtt``
+        :raises ValueError: ``host`` 为空、``port`` 缺失或 ``protocol`` 不在 3/4/5
         """
         protocol_map = self._protocol_map()
         if protocol not in protocol_map:
@@ -313,8 +268,8 @@ class Mqttop:
         配置中也允许嵌套在 ``{"mqtt": {...}}`` 下。
         ``auto_connect=True`` 时构造后立即调用 :meth:`start`。
         """
-        data = load_spec(cfg)
-        data = select_section(data, "mqtt")
+        data = _load_spec(cfg)
+        data = _select_section(data, "mqtt")
         op = cls(
             host=data.get("host", "127.0.0.1"),
             port=int(data.get("port", 1883)),
@@ -357,7 +312,7 @@ class Mqttop:
 
         也可以用 ``"payload": "..."``（字符串）或 ``"payload": {...}``（自动转 JSON）。
         """
-        data = load_spec(spec)
+        data = _load_spec(spec)
         topic = data.get("topic")
         if not topic:
             raise ValueError("发布消息缺少 topic")
@@ -385,12 +340,12 @@ class Mqttop:
         connect/close/set_will``。返回结构与数据库的 ``apply`` 一致。
         ``getdata`` 可加 ``"as_dict": True`` 把消息转换为可序列化字典。
         """
-        data = load_spec(spec)
+        data = _load_spec(spec)
         action = str(data.get("action") or data.get("operation") or "").lower()
         try:
             if action in ("publish", "pub"):
                 result = self.publish_message(data)
-                return ok("publish", result, 1)
+                return _ok("publish", result, 1)
             if action == "subscribe":
                 self.subscribe(
                     data.get("topic"),
@@ -399,10 +354,10 @@ class Mqttop:
                     qos=data.get("qos", 0),
                     properties=data.get("properties"),
                 )
-                return ok(action, True)
+                return _ok(action, True)
             if action == "unsubscribe":
                 self.unsubscribe(data.get("topic"), data.get("properties"))
-                return ok(action, True)
+                return _ok(action, True)
             if action == "getdata":
                 result = self.getdata(
                     topic=data.get("topic"),
@@ -412,10 +367,10 @@ class Mqttop:
                 )
                 if data.get("as_dict", False):
                     result = _messages_to_dict(result)
-                return ok(action, result)
+                return _ok(action, result)
             if action == "clear_data":
                 self.clear_data(data.get("topic"))
-                return ok(action, True)
+                return _ok(action, True)
             if action == "set_will":
                 self.set_will(
                     data.get("topic"),
@@ -424,19 +379,19 @@ class Mqttop:
                     retain=data.get("retain", False),
                     properties=data.get("properties"),
                 )
-                return ok(action, True)
+                return _ok(action, True)
             if action in ("connect", "start"):
                 self.start()
-                return ok("connect", True)
+                return _ok("connect", True)
             if action in ("close", "disconnect"):
                 self.close()
-                return ok("close", True)
+                return _ok("close", True)
 
             raise ValueError(f"不支持的 action: {action!r}")
         except Exception as exc:
             if raise_on_error:
                 raise
-            return error(action, exc)
+            return _error(action, exc)
 
     @property
     def bool_con_success(self) -> bool:

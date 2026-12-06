@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """函数 / 类注册器。
 
-两者都是只读映射（``collections.abc.Mapping``），不再是 ``dict`` 子类：
-外部仍可按键取值、遍历 keys/values/items，但无法再通过 ``reg[k] = v`` 直接写入，
-必须走 ``register``，避免绕过校验。
+两者都实现 ``collections.abc.Mapping``（不是 ``dict`` 子类），支持按键取值、
+遍历 ``keys/values/items``；写入推荐使用 ``register`` / 装饰器以获得校验与
+重复注册提示。
 """
 import logging
 from collections.abc import Mapping
@@ -13,7 +13,7 @@ _LOGGER = logging.getLogger("hzgt.register")
 
 
 class Func_Register(Mapping):
-    """函数注册器（只读映射）。"""
+    """函数注册器（``Mapping`` 实现）。"""
 
     def __init__(self, *args, **kwargs):
         self._dict = {}
@@ -78,7 +78,7 @@ class Func_Register(Mapping):
 
 
 class Class_Register(Mapping):
-    """类注册器（只读映射）。"""
+    """类注册器（``Mapping`` 实现）。"""
 
     def __init__(self, registry_name: str, *args, **kwargs):
         self._dict = {}

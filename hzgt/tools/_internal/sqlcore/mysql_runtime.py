@@ -8,8 +8,6 @@
 
 后续的连接管理、语句执行、元数据与数据操作协作者也在本模块中实现，
 ``Mysqlop`` 通过组合而不是继承使用它们。
-
-``pymysql`` 及游标类改为按需加载，导入模块不会拉起驱动。
 """
 
 from __future__ import annotations
@@ -20,13 +18,12 @@ import re
 import time
 from typing import Any, Dict, List, Optional, Tuple, Union, Generator, Callable
 
-from ....exceptions import SQLExecutionError
 from .common import SQLExecutionStatus, JoinType
 from .sqlhistory import SQLHistory, SQLHistoryRecord, SQLHistoryManager
 
 
 def __getattr__(name):
-    """按需加载 ``pymysql`` 相关符号（首次访问时导入并缓存）。"""
+    """按名称提供 ``pymysql`` 符号（首次访问时导入并缓存）。"""
     if name == "pymysql":
         import pymysql
         globals()[name] = pymysql
@@ -40,7 +37,7 @@ def __getattr__(name):
 
 
 def _ensure_driver():
-    """把按需加载的 pymysql 符号放入模块全局，供函数体裸名字使用。"""
+    """把 pymysql 符号放入模块全局，供函数体裸名字使用。"""
     global pymysql, DictCursor, SSCursor
     pymysql = __getattr__("pymysql")
     DictCursor = __getattr__("DictCursor")
@@ -183,7 +180,7 @@ class MySQLConnectionManager:
                             error_message=str(e),
                             user_tag="数据库连接失败"
                         )
-                    raise SQLExecutionError(
+                    raise RuntimeError(
                         f"数据库连接失败, 重试{self._reconnect_retries}次后仍不可用: {e}") from e
                 time.sleep(1)  # 等待后重试
 
@@ -288,14 +285,14 @@ class MySQLConnectionManager:
 
     @contextmanager
     def transaction(self):
-        """事务上下文管理器，异常时回滚并包装为 ``SQLExecutionError``。"""
+        """事务上下文管理器，异常时回滚并包装为 ``RuntimeError``。"""
         self.begin_transaction()
         try:
             yield
             self.end_transaction(commit=True)
         except Exception as e:
             self.end_transaction(commit=False)
-            raise SQLExecutionError(e) from e
+            raise RuntimeError(e) from e
 
 
 class MySQLExecutor:
@@ -338,7 +335,7 @@ class MySQLExecutor:
             return_affected: 为 ``True`` 时返回影响行数。
 
         Raises:
-            SQLExecutionError: 执行失败（重试后仍失败或非连接类错误）。
+            RuntimeError: 执行失败（重试后仍失败或非连接类错误）。
         """
         start_time = time.time()
         status = SQLExecutionStatus.SUCCESS
@@ -391,7 +388,7 @@ class MySQLExecutor:
                     status=SQLExecutionStatus.ERROR, error_message=str(e),
                     user_tag=user_tag)
 
-                raise SQLExecutionError(e) from e
+                raise RuntimeError(e) from e
             except Exception as e:
                 if not self._state.in_transaction:
                     self._state.connection.rollback()
@@ -403,7 +400,7 @@ class MySQLExecutor:
                     status=SQLExecutionStatus.ERROR, error_message=str(e),
                     user_tag=user_tag)
 
-                raise SQLExecutionError(e) from e
+                raise RuntimeError(e) from e
 
     def query_sql(self, sql: str, args: Optional[Union[tuple, dict, list]] = None,
                   bool_dict: bool = False, size: Optional[int] = None,
@@ -418,7 +415,7 @@ class MySQLExecutor:
             user_tag: 历史记录标签。
 
         Raises:
-            SQLExecutionError: 查询失败。
+            RuntimeError: 查询失败。
         """
         start_time = time.time()
         status = SQLExecutionStatus.SUCCESS
@@ -460,7 +457,7 @@ class MySQLExecutor:
                 status=SQLExecutionStatus.ERROR, error_message=str(e),
                 user_tag=user_tag)
 
-            raise SQLExecutionError(e) from e
+            raise RuntimeError(e) from e
         finally:
             if cursor:
                 cursor.close()
@@ -513,7 +510,7 @@ class MySQLExecutor:
                     start_time=start_time, status=SQLExecutionStatus.ERROR,
                     error_message=str(e), user_tag=user_tag)
 
-                raise SQLExecutionError(e) from e
+                raise RuntimeError(e) from e
             except Exception as e:
                 if not self._state.in_transaction:
                     self._state.connection.rollback()
@@ -525,7 +522,7 @@ class MySQLExecutor:
                     start_time=start_time, status=SQLExecutionStatus.ERROR,
                     error_message=str(e), user_tag=user_tag)
 
-                raise SQLExecutionError(e) from e
+                raise RuntimeError(e) from e
 
     def stream_query(self, sql: str, args: Optional[Union[tuple, dict, list]] = None,
                      size: int = 5000, bool_dict: bool = False,
@@ -635,7 +632,7 @@ class MySQLExecutor:
                 status=SQLExecutionStatus.ERROR, error_message=str(e),
                 user_tag=user_tag)
 
-            raise SQLExecutionError(f"流式查询失败: {e}") from e
+            raise RuntimeError(f"流式查询失败: {e}") from e
         finally:
             if cursor:
                 cursor.close()
@@ -673,7 +670,7 @@ class MySQLMeta:
 
     # ------------------ 当前库 / 表 ------------------
     def select_db(self, dbname: str) -> None:
-        """切换当前数据库；失败时恢复原库并抛 ``SQLExecutionError``。"""
+        """切换当前数据库；失败时恢复原库并抛 ``RuntimeError``。"""
         # 如果已经是当前数据库，无需切换
         if self._state.selected_db == dbname:
             return
@@ -733,7 +730,7 @@ class MySQLMeta:
                     error_message=str(e),
                     user_tag=f"切换数据库失败"
                 )
-            raise SQLExecutionError(f"无法切换到数据库 {dbname}: {e}") from e
+            raise RuntimeError(f"无法切换到数据库 {dbname}: {e}") from e
 
     def select_table(self, tablename: str) -> None:
         """记录当前表，供省略 ``tablename`` 的方法使用。"""

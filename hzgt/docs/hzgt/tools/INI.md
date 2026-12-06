@@ -70,7 +70,7 @@ from hzgt.tools import saveini
 saveini("./out", {"section": {"key": "value"}})   # 自动补 .ini
 ```
 
-- `savename` 没有扩展名时自动补 `.ini`；
+- `savename` 后缀不是 `.ini` 时自动追加 `.ini`（如 `out` / `out.txt` 都会变成 `*.ini`）；
 - `section_prefix`：给 section 加前缀；
 - `bool_space=True` 时写成 `key = value` 带空格。
 

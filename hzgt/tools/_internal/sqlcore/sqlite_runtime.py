@@ -22,7 +22,6 @@ from contextlib import contextmanager
 from logging import Logger
 from typing import Any, Dict, List, Optional, Tuple, Union
 
-from ....exceptions import SQLExecutionError
 from .common import SQLExecutionStatus, JoinType
 from .sqlhistory import SQLHistory, SQLHistoryRecord, SQLHistoryManager
 
@@ -158,7 +157,7 @@ class SQLiteConnectionManager:
 
     @contextmanager
     def transaction(self):
-        """事务上下文管理器，异常时回滚并包装为 ``SQLExecutionError``。
+        """事务上下文管理器，异常时回滚并包装为 ``RuntimeError``。
 
         ``with db.transaction():`` 的用法不变；嵌套时异常会回滚整个最外层
         事务（与旧实现一致，SQLite 未使用 savepoint）。
@@ -168,7 +167,7 @@ class SQLiteConnectionManager:
             yield
         except Exception as e:
             self.end_transaction(commit=False)
-            raise SQLExecutionError(e) from e
+            raise RuntimeError(e) from e
         else:
             self.end_transaction(commit=True)
 
@@ -229,7 +228,7 @@ class SQLiteExecutor:
             指定 ``return_last_id`` 时返回 rowid。
 
         Raises:
-            SQLExecutionError: 执行失败。
+            RuntimeError: 执行失败。
         """
         start_time = time.time()
         connection, owned = self._conn.acquire()
@@ -262,7 +261,7 @@ class SQLiteExecutor:
                 status=SQLExecutionStatus.ERROR, error_message=str(e),
                 user_tag=user_tag,
             )
-            raise SQLExecutionError(e) from e
+            raise RuntimeError(e) from e
         finally:
             self._conn.release(connection, owned)
 
@@ -296,7 +295,7 @@ class SQLiteExecutor:
                 start_time=start_time, status=SQLExecutionStatus.ERROR,
                 error_message=str(e), user_tag=user_tag,
             )
-            raise SQLExecutionError(e) from e
+            raise RuntimeError(e) from e
         finally:
             if cursor:
                 cursor.close()
@@ -314,7 +313,7 @@ class SQLiteExecutor:
             user_tag: 历史记录标签。
 
         Raises:
-            SQLExecutionError: 查询失败。
+            RuntimeError: 查询失败。
         """
         start_time = time.time()
         connection, owned = self._conn.acquire()
@@ -339,7 +338,7 @@ class SQLiteExecutor:
                 status=SQLExecutionStatus.ERROR, error_message=str(e),
                 user_tag=user_tag,
             )
-            raise SQLExecutionError(e) from e
+            raise RuntimeError(e) from e
         finally:
             self._conn.release(connection, owned)
 
@@ -454,7 +453,7 @@ class SQLiteMeta:
                 self._executor.execute(index_sql, user_tag=f"为表{table_name}创建索引")
             self._logger.info(f"表 {table_name} 创建成功", stacklevel=4)
             self.select_table(table_name)
-        except SQLExecutionError:
+        except RuntimeError:
             self._logger.error(f"创建表 {table_name} 失败")
             raise
         except Exception as e:
@@ -485,7 +484,7 @@ class SQLiteMeta:
                         user_tag=f"为表{table_name}添加列{col}",
                     )
                     self._logger.info(f"已添加列 {col} 到表 {table_name}")
-        except SQLExecutionError:
+        except RuntimeError:
             raise
         except Exception as e:
             self._logger.error(f"数据库迁移失败: {e}")
@@ -537,7 +536,7 @@ class SQLiteDataAccess:
 
         Raises:
             ValueError: 未指定表或记录为空、批量记录字段不一致。
-            SQLExecutionError: 写入失败。
+            RuntimeError: 写入失败。
         """
         table_name = table_name or self._state.selected_table
         if not table_name:
@@ -698,7 +697,7 @@ class SQLiteDataAccess:
 
         Raises:
             ValueError: 未指定表、记录为空或未提供唯一字段。
-            SQLExecutionError: 执行失败。
+            RuntimeError: 执行失败。
         """
         table_name = table_name or self._state.selected_table
         if not table_name:
@@ -829,7 +828,7 @@ class SQLiteMaintenance:
         try:
             self._executor.execute("PRAGMA journal_mode=WAL", user_tag="启用WAL模式")
             self._logger.info("已启用 WAL 模式")
-        except SQLExecutionError:
+        except RuntimeError:
             raise
         except sqlite3.Error as e:
             self._logger.error(f"启用 WAL 模式失败: {e}")
@@ -875,7 +874,7 @@ class SQLiteMaintenance:
                 self._data.batch_insert(table_name, records)
 
             self._logger.info(f"数据已从 {csv_path} 导入到 {table_name}")
-        except (SQLExecutionError, OSError, ValueError) as e:
+        except (RuntimeError, OSError, ValueError) as e:
             self._logger.error(f"导入数据失败: {e}")
             raise RuntimeError(e) from None
 

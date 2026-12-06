@@ -1,21 +1,27 @@
 # -*- coding: utf-8 -*-
-"""常用装饰器：参数校验 ``vargs``、双形态 ``dual_support``、耗时统计 ``gettime``。"""
+"""通用装饰器：参数校验 ``vargs``、双形态 ``dual_support``、耗时统计 ``gettime``。
+
+- :func:`vargs`：按「参数名 → 有效值集合」校验函数实参；
+- :func:`dual_support`：让装饰器工厂同时支持 ``@decorator`` 与 ``@decorator()``；
+- :func:`gettime`：打印函数开始 / 结束时间与总耗时，支持嵌套缩进。
+"""
 
 import datetime
 import inspect
 from functools import wraps
 
+__all__ = ["dual_support", "vargs", "gettime"]
 
-# 通用适配器，使任何装饰器都支持两种调用方式
+
 def dual_support(decorator_factory):
     """
-    装饰器
+    将普通装饰器工厂转换为支持 ``@decorator`` 与 ``@decorator()`` 两种写法。
 
-    将普通装饰器工厂转换为支持 @decorator 和 @decorator() 两种用法的装饰器
+    不带括号时使用工厂函数各参数的默认值。
 
     >>> from hzgt import dual_support
     >>>
-    >>> @ dual_support
+    >>> @dual_support
     >>> def my_decorator(*arg, **kargs):
     ...     pass
     >>>
@@ -23,16 +29,14 @@ def dual_support(decorator_factory):
 
     @wraps(decorator_factory)
     def wrapper(*args, **kwargs):
-        # 如果没有参数且第一个参数是可调用对象，则使用默认参数
+        # 单个可调用对象且无其它参数：视为 @decorator 写法，使用默认参数
         if len(args) == 1 and len(kwargs) == 0 and callable(args[0]):
-            # 使用默认参数
             sig = inspect.signature(decorator_factory)
             defaults = {}
             for param_name, param in sig.parameters.items():
                 if param.default is not inspect.Parameter.empty:
                     defaults[param_name] = param.default
             return decorator_factory(**defaults)(args[0])
-        # 否则，正常调用装饰器工厂
         return decorator_factory(*args, **kwargs)
 
     return wrapper
@@ -40,22 +44,24 @@ def dual_support(decorator_factory):
 
 def vargs(valid_params: dict):
     """
-    根据其有效集合验证函数参数
+    根据有效值集合校验被装饰函数的参数。
 
+    位置参数按函数签名中的参数名匹配；关键字参数按名称直接匹配。
+    不在 ``valid_params`` 中的参数不做校验。
 
     >>> from hzgt import vargs
     >>>
-    >>> @ vargs({'mode': {'read', 'write', 'append'}, 'type': {'text', 'binary'}, 'u': [1, 2, 3]})
+    >>> @vargs({'mode': {'read', 'write', 'append'},
+    ...         'type': {'text', 'binary'}, 'u': [1, 2, 3]})
     >>> def process_data(mode, type, u="1"):
-    ...      print(f"Processing data in {mode} mode and {type} type, {u}")
+    ...     print(f"Processing data in {mode} mode and {type} type, {u}")
     ...
     >>> process_data(mode="read", type="text", u="2")  # 正常执行
-    >>> process_data(mode='read', type='text')  # 正常执行
-    >>> # process_data(mode='delete', type='binary')  # 抛出ValueError
-    >>> # process_data(mode='read', type='image')  # 抛出ValueError
+    >>> process_data(mode='read', type='text')        # 正常执行
+    >>> # process_data(mode='delete', type='binary') # 抛出 ValueError
 
-    :param valid_params: dict 键为 arg/kargs 名称，值为 有效值的集合/列表
-
+    :param valid_params: 字典，键为参数名，值为该参数允许的取值集合 / 列表
+    :raises ValueError: 实参不在对应的有效值集合中
     """
 
     def decorator(func):
@@ -68,16 +74,15 @@ def vargs(valid_params: dict):
 
         @wraps(func)
         def wrapper(*args, **kwargs):
-            # 获取函数的参数名称
             func_args = original_func.__code__.co_varnames[:original_func.__code__.co_argcount]
 
-            # 验证位置参数
+            # 位置参数：按签名中的参数名匹配
             for i, arg in enumerate(args):
                 if func_args[i] in valid_params and arg not in valid_params[func_args[i]]:
                     raise ValueError(
                         f"值 '{func_args[i]} = {arg}' 无效: 有效集合为: {valid_params[func_args[i]]}")
 
-            # 验证关键字参数
+            # 关键字参数：按名称匹配
             for param_name, valid_set in valid_params.items():
                 if param_name in kwargs and kwargs[param_name] not in valid_set:
                     raise ValueError(
@@ -113,10 +118,13 @@ del __IndentLogger
 @vargs({"precision": [i for i in range(0, 10)]})
 def gettime(precision=6, date_format='%Y-%m-%d %H:%M:%S.%f'):
     """
-    打印函数执行的时间
-    :param precision: int 时间精度 范围为 0 到 9
-    :param date_format: 时间格式
-    :return:
+    打印被装饰函数的开始时间、结束时间与总耗时。
+
+    可写成 ``@gettime`` 或 ``@gettime(precision=3)``；嵌套调用时按层级缩进。
+
+    :param precision: 耗时保留的小数位数，取值 ``0-9``
+    :param date_format: 时间字符串格式，默认精确到微秒
+    :raises ValueError: ``precision`` 不在 ``0-9`` 范围内
     """
 
     def decorator(func):

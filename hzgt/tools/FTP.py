@@ -1,12 +1,8 @@
 # -*- coding: utf-8 -*-
 """FTP 服务端与客户端封装。
 
-``Ftpserver`` 基于 pyftpdlib，每个实例使用独立的 handler 子类，支持用户、
-限速、chroot、TLS 与被动端口；``Ftpclient`` 基于 ftplib，提供上传/下载、
-断点续传、递归目录与保活。
-
-``pyftpdlib`` 采用按需加载：导入本模块不会拉起它，首次创建 ``Ftpserver``
-时才导入；``tqdm`` 为常规依赖，在本模块顶层直接导入。
+``Ftpserver`` 提供用户管理、限速、chroot、TLS 与被动端口配置；
+``Ftpclient`` 提供上传/下载、断点续传、递归目录、权限操作与保活。
 """
 
 from __future__ import annotations
@@ -21,17 +17,14 @@ from typing import Optional, List, Dict, Callable
 
 from ..core.fileop import truncate_fname
 from ..core.log import set_log
-from ..core.Decorator import vargs
-from ..exceptions import FtpError
-
-# tqdm 为常规依赖，顶层直接导入（不再按需加载）。
+from ..core.decorator import vargs
 from tqdm import trange
 
 __all__ = ["Ftpserver", "Ftpclient"]
 
 
 def __getattr__(name):
-    """按需加载 pyftpdlib 符号（首次访问时导入并缓存）。"""
+    """按名称提供 pyftpdlib 符号（首次访问时导入并缓存）。"""
     if name == "DummyAuthorizer":
         from pyftpdlib.authorizers import DummyAuthorizer
         globals()[name] = DummyAuthorizer
@@ -75,7 +68,10 @@ class Ftpserver:
         self.__handler = type("FtpserverHandler", (FTPHandler,), {"dtp_handler": self.__dtp_handler})
         self.__server = None
 
-        self.__logger = logger or set_log('pyftpdlib', fpath="logs", fname="ftps.log", level=2, encoding="utf-8")
+        default_log_dir = os.path.join(os.path.expanduser("~"), ".hzgt", "logs", "ftps")
+        self.__logger = logger or set_log(
+            'pyftpdlib', fpath=default_log_dir, fname="ftps.log", level=2, encoding="utf-8"
+        )
 
     # ---------- 用户管理 ----------
     def add_user(self, homedir: str, username: str = "anonymous", password: str = "", perm: str = "",
@@ -180,9 +176,10 @@ class Ftpserver:
     # ---------- 用户隔离 (chroot) ----------
     def enable_chroot(self, enable: bool = True) -> None:
         """
-        启用或禁用用户家目录隔离(chroot).启用后用户无法访问家目录之外的路径.
+        确保使用 pyftpdlib 默认的 ``AbstractedFS``，实现用户家目录隔离(chroot)，
+        用户无法访问家目录之外的路径.
 
-        :param enable: True 启用, False 禁用
+        :param enable: 保留参数；``True`` / ``False`` 均恢复默认的隔离实现
         """
         if enable:
             from pyftpdlib.filesystems import AbstractedFS
@@ -298,9 +295,13 @@ class Ftpserver:
 
         self.__logger.info(f"FTP 服务器启动于 {host}:{port}")
         try:
-            self.__server.serve_forever()
+            # timeout=0.5 让底层 select 定期返回，Ctrl+C 不必等到下一次网络事件；
+            # handle_exit=False 让 KeyboardInterrupt 抛给调用方，便于 CLI 输出退出提示。
+            self.__server.serve_forever(timeout=0.5, blocking=True, handle_exit=False)
         except KeyboardInterrupt:
+            self.__logger.info("正在退出 FTP 服务 ...")
             self.shutdown()
+            raise
 
     def serve_in_thread(self, **kwargs) -> threading.Thread:
         """在后台线程中启动服务器, 返回该线程 (便捷方法, 不改变 start 的阻塞语义)."""
@@ -347,7 +348,7 @@ class Ftpclient:
 
         :param logger: 日志器
 
-        :raises FTPError: 连接或登录失败
+        :raises RuntimeError: 连接或登录失败
         """
         self.host = host
         self.port = int(port)
@@ -366,7 +367,7 @@ class Ftpclient:
             self.__ftpc.login(self.username, self.password)
             self.set_passive(passive)
         except Exception as e:
-            raise FtpError(f"连接/登录失败: {e}") from e
+            raise RuntimeError(f"连接/登录失败: {e}") from e
 
         self.__logger.info(f"用户 '{self.username}' 已登录到 {host}:{port}")
 
@@ -436,7 +437,7 @@ class Ftpclient:
 
         :param path: 远程目录路径
         :return: 字典列表, 每个字典包含 name, type, size, modify, perm 等字段
-        :raises FTPError: 如果服务器不支持 MLSD
+        :raises RuntimeError: 如果服务器不支持 MLSD
         """
         try:
             lines = []
@@ -452,7 +453,7 @@ class Ftpclient:
                 result.append(info)
             return result
         except ftplib.error_perm as e:
-            raise FtpError(f"MLSD 命令失败, 服务器可能不支持: {e}") from e
+            raise RuntimeError(f"MLSD 命令失败, 服务器可能不支持: {e}") from e
 
     def rename(self, old: str, new: str) -> str:
         """重命名远程文件或目录."""
@@ -572,7 +573,7 @@ class Ftpclient:
         :param callback: 进度回调函数, 接收 (已传输字节, 总字节)
         :param resume: 是否断点续传(若远程已存在部分文件, 则从断点处继续)
         :raises FileNotFoundError: 本地文件不存在
-        :raises FTPError: 上传失败
+        :raises RuntimeError: 上传失败
         """
         if not os.path.isfile(local_file):
             raise FileNotFoundError(f"本地文件不存在: {local_file}") from None
@@ -727,7 +728,7 @@ class Ftpclient:
         :param blocksize: 传输块大小
         :param resume: 是否断点续传(若本地已存在部分文件, 则从断点处继续)
         :param callback: 进度回调, 接收 (已传字节, 总字节)
-        :raises FTPError: 下载失败
+        :raises RuntimeError: 下载失败
         """
         # 确保本地目录存在
         os.makedirs(local_path, exist_ok=True)
@@ -902,12 +903,12 @@ class Ftpclient:
 
         :param path: 远程路径
         :param mode: 权限模式(八进制, 如 0o755)
-        :raises FTPError: 如果服务器不支持或操作失败
+        :raises RuntimeError: 如果服务器不支持或操作失败
         """
         try:
             self.__ftpc.voidcmd(f'SITE CHMOD {oct(mode)[2:]} {path}')
         except ftplib.error_perm as e:
-            raise FtpError(f"权限修改失败: {e}") from e
+            raise RuntimeError(f"权限修改失败: {e}") from e
 
     @property
     def is_connected(self) -> bool:

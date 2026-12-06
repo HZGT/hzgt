@@ -1,11 +1,8 @@
 # -*- coding: utf-8 -*-
 """MySQL 操作类与 SQL 构建器。
 
-``Mysqlop`` 组合连接池、查询构建器、适配器与历史记录，提供字典式
-增删改查、事务、分页/分片、库表管理与诊断能力。
-
-``pymysql`` 采用按需加载：导入本模块或 ``from hzgt.tools import Mysqlop``
-不会拉起驱动，首次连接 / 建池时才导入；未安装驱动时其他模块不受影响。
+``Mysqlop`` 提供字典式增删改查、事务、分页/分片、库表管理、
+诊断与 SQL 历史记录能力。
 """
 
 from __future__ import annotations
@@ -15,35 +12,28 @@ import re
 import threading
 import time
 from contextlib import contextmanager
-from datetime import datetime
 from logging import Logger
 from typing import Dict, Optional, Any, List, Tuple, Union, Generator, Callable
 
-from ...core.log import set_log
-from ...exceptions import SQLExecutionError
-from .._dictutil import load_spec, ok, error, count_rows, select_section
-from .sqlcore import SQLExecutionStatus, JoinType
-from .sqlcore import SQLutilop, ConnectionPool, QueryBuilder, DBAdapter
-from .sqlcore.conditions import build_operator_clause, build_where_clause
-from .sqlcore.spec import apply_spec
-from .sqlcore.constants import (
+from .._internal.sqlcore.common import load_spec, select_section
+from .._internal.sqlcore import SQLExecutionStatus, JoinType
+from .._internal.sqlcore import SQLutilop, ConnectionPool, QueryBuilder, DBAdapter
+from .._internal.sqlcore.conditions import build_operator_clause, build_where_clause
+from .._internal.sqlcore.constants import (
     AGGREGATE_FUNCTIONS,
     SQL_FUNCTIONS,
-    VALID_MYSQL_DATA_TYPES,
-    PRIVILEGE_TRANSLATION,
-    AVAILABLE_OPERATORS,
-    AVAILABLE_OPERATORS_UPPER,
 )
-from .sqlcore.sqlhistory import SQLHistoryRecord, print_history_summary
-from .sqlcore.mysql_runtime import (
+from .._internal.sqlcore.mysql_runtime import (
     MySQLState,
     MySQLHistoryManager,
     MySQLConnectionManager,
     MySQLExecutor,
     MySQLMeta,
     MySQLDataAccess,
-    _parse_grants,
 )
+from .._internal.sqlcore.spec import apply_spec
+from .._internal.sqlcore.sqlhistory import SQLHistoryRecord, print_history_summary
+from ...core.log import set_log
 
 __all__ = [
     "Mysqlop", "MySQLAdapter", "MySQLQueryBuilder", "MySQLConnectionPool",
@@ -51,10 +41,9 @@ __all__ = [
 
 
 def __getattr__(name):
-    """按需加载 ``pymysql`` 相关符号，避免导入模块时拉起驱动。
+    """按名称提供 ``pymysql`` 符号（首次访问时导入并缓存）。
 
-    ``pymysql`` / ``Connection`` / ``DictCursor`` 在原实现中位于模块顶部，
-    现已改为首次访问时导入并缓存；对外仍可通过 ``MYSQL.pymysql`` 访问。
+    支持 ``pymysql`` / ``Connection`` / ``DictCursor`` / ``SSCursor``。
     """
     if name == "pymysql":
         import pymysql
@@ -125,7 +114,7 @@ class MySQLAdapter(DBAdapter):
         except pymysql.Error as e:
             if self.logger:
                 self.logger.error(f"MySQL连接失败: {e}")
-            raise SQLExecutionError(f"MySQL数据库连接失败: {e}") from e
+            raise RuntimeError(f"MySQL数据库连接失败: {e}") from e
 
     def close_connection(self, connection: Connection):
         """关闭数据库连接"""
@@ -156,7 +145,7 @@ class MySQLAdapter(DBAdapter):
         except pymysql.Error as e:
             if self.logger:
                 self.logger.error(f"执行SQL失败: {sql} | 参数: {params} | 错误: {e}")
-            raise SQLExecutionError(f"执行SQL失败: {sql} | 错误: {e}") from e
+            raise RuntimeError(f"执行SQL失败: {sql} | 错误: {e}") from e
         finally:
             if cursor:
                 cursor.close()
@@ -1292,7 +1281,7 @@ class Mysqlop(SQLutilop):
         """事务上下文管理器。
 
         委托 :meth:`MySQLConnectionManager.transaction`；异常时回滚并包装为
-        :class:`SQLExecutionError`。``with db.transaction():`` 用法不变。
+        :class:`RuntimeError`。``with db.transaction():`` 用法不变。
         """
         with self._conn_manager.transaction():
             yield

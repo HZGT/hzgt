@@ -9,12 +9,15 @@ from hzgt.tools import Func_Register, Class_Register
 ## 构造
 
 ```python
-Func_Register(initial=None, **kwargs)
-Class_Register(registry_name, initial=None, **kwargs)
+Func_Register(*args, **kwargs)
+Class_Register(registry_name, *args, **kwargs)
 ```
 
-两者都是 **只读映射**（`collections.abc.Mapping`，不是 `dict` 子类），
-用 `register()` 或装饰器写入。
+`*args` / `**kwargs` 为可选的初始条目，用法同 `dict()`，例如
+`Func_Register({"ping": ping})` 或 `Func_Register(ping=ping)`。
+
+两者都实现 `collections.abc.Mapping`（不是 `dict` 子类），可按键取值、遍历；
+写入推荐用 `register()` 或装饰器。
 
 ## 示例
 
@@ -60,8 +63,8 @@ class B:
 ## 注册目标校验
 
 - `Func_Register` 只接受可调用对象；非可调用抛 `ValueError`。
-- `Class_Register` 只接受类；非类抛 `ValueError`。
-- 直接赋值 `reg[k] = v` 不公开支持（会绕过校验），请使用 `register` 或装饰器。
+- `Class_Register` 只接受可调用对象；非可调用抛 `ValueError`（不会强制检查是否为类）。
+- 直接赋值 `reg[k] = v` 会绕过 `register()` 的重复注册提示，推荐使用 `register` 或装饰器。
 
 ```python
 handlers.register("pong")(pong)   # 手动注册
