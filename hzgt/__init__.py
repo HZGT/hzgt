@@ -10,7 +10,7 @@ version = __version__
 
 
 from .core import (pic, restrop,
-                   bitconv, getfsize, ensure_file, ensure_suffix, truncate_fname,
+                   bitconv, getfsize, ensure_dir, ensure_file, ensure_suffix, truncate_fname,
                    gettime, vargs, dual_support,
                    set_log,
                    getip, get_server_urls,
@@ -22,7 +22,7 @@ from .core import (pic, restrop,
 __all__ = [
     "version",
     "pic", "restrop",
-    "bitconv", "getfsize", "ensure_file", "ensure_suffix", "truncate_fname",
+    "bitconv", "getfsize", "ensure_dir", "ensure_file", "ensure_suffix", "truncate_fname",
     "gettime", "vargs", "dual_support",
     "set_log",
     "getip", "get_server_urls",

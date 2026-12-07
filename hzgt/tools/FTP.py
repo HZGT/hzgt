@@ -15,7 +15,7 @@ import threading
 import time
 from typing import Optional, List, Dict, Callable
 
-from ..core.fileop import truncate_fname
+from ..core.fileop import ensure_dir, truncate_fname
 from ..core.log import set_log
 from ..core.decorator import vargs
 from tqdm import trange
@@ -731,7 +731,7 @@ class Ftpclient:
         :raises RuntimeError: 下载失败
         """
         # 确保本地目录存在
-        os.makedirs(local_path, exist_ok=True)
+        ensure_dir(local_path)
 
         # 确定本地文件路径
         remote_basename = os.path.basename(remote_file)
@@ -832,7 +832,7 @@ class Ftpclient:
         :param callback: 每个文件下载进度的回调, 接收 (文件名, 已传字节, 总字节)
         """
         # 确保本地目录存在
-        os.makedirs(local_dir, exist_ok=True)
+        ensure_dir(local_dir)
 
         for remote_file in remote_files:
             if not self.exists(remote_file):

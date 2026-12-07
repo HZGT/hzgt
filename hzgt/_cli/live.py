@@ -18,19 +18,13 @@ from typing import Callable, Iterable
 from ..core import TerminalCanvas
 from ..core.log import set_log
 from .config import LOG_DIR, load_config
-from .console import Console, strip_ansi
+from .console import Console, _truncate, strip_ansi
 
 _RESET = "\x1b[0m"
 _BOLD = "\x1b[1m"
 _RED = "\x1b[31m"
 _YELLOW = "\x1b[33m"
 _CYAN = "\x1b[36m"
-
-
-def _truncate(text: str, width: int) -> str:
-    from .console import _truncate as truncate
-
-    return truncate(text, width)
 
 
 class _LiveLogHandler(logging.Handler):

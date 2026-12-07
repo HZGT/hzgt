@@ -9,6 +9,7 @@ from logging import Logger
 from pathlib import Path
 from typing import Dict, Optional, Any, List
 
+from ....core.fileop import ensure_dir
 from .common import SQLExecutionStatus
 
 # SQL 操作类型前缀表（顺序敏感：短前缀必须排在长前缀之后）
@@ -326,7 +327,7 @@ class SQLHistory:
 
         try:
             path = Path(file_path)
-            path.parent.mkdir(parents=True, exist_ok=True)
+            ensure_dir(path.parent)
 
             # 根据文件扩展名选择保存格式
             if path.suffix.lower() == '.json':

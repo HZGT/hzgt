@@ -10,7 +10,7 @@ from .ftp import Ftpserver, Ftpclient
 
 from .fileserver import file_server
 
-from .ini import readini, saveini
+from .ini import IniDict, readini, saveini
 
 from .smtp import Smtpop
 
@@ -26,7 +26,7 @@ __all__ = TOOLS_ALL = ['Mqttop',
 
                        'file_server',
 
-                       'readini', 'saveini',
+                       'IniDict', 'readini', 'saveini',
 
                        'Smtpop',
                        ]

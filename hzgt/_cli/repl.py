@@ -1,13 +1,16 @@
 """裸 ``hzgt`` 进入的交互式子环境。
 
 子环境不接管系统 shell，只执行 hzgt 自己的命令：直接输入命令名即可，
-``-h`` / ``help`` 查看帮助，``exit`` / ``quit`` 退出，``Ctrl+C`` 中断当前命令。
+``-h`` / ``help`` 查看帮助，``↑/↓`` 浏览本次会话历史，``exit`` / ``quit`` 退出，
+``Ctrl+C`` 中断当前命令。
 """
 
 from __future__ import annotations
 
+import os
 import shlex
 import signal
+import sys
 from pathlib import Path
 
 import click
@@ -40,6 +43,7 @@ def _show_repl_help(group: click.Group) -> None:
         "",
         "  help / h / /h <命令>   查看某条命令的完整参数说明",
         "  exit / quit / q        退出子环境（也可用 /q、/e）",
+        "  ↑ / ↓                  浏览本次会话的历史命令",
         "",
         "Ctrl+C 中断当前命令，Ctrl+D / Ctrl+Z 退出。",
     ]
@@ -55,6 +59,98 @@ def _show_command_help(group: click.Group, name: str) -> None:
         return
     sub_ctx = click.Context(command, info_name=name, parent=ctx)
     console.help(command.get_help(sub_ctx), f"hzgt {name}")
+
+
+def _read_line_windows(prompt: str, history: list[str]) -> str:
+    """Windows 终端下的单行编辑器，仅提供本次会话的上下键历史。"""
+    import msvcrt
+
+    from ..core.terminal import TerminalCanvas
+
+    TerminalCanvas.init_environment()
+    buffer: list[str] = []
+    cursor = 0
+    index = len(history)
+    draft = ""
+
+    def redraw() -> None:
+        text = "".join(buffer)
+        sys.stdout.write("\r" + prompt + text + "\x1b[K")
+        tail_width = TerminalCanvas.display_width(text[cursor:])
+        if tail_width:
+            sys.stdout.write(f"\x1b[{tail_width}D")
+        sys.stdout.flush()
+
+    redraw()
+    while True:
+        ch = msvcrt.getwch()
+        if ch in ("\r", "\n"):
+            sys.stdout.write("\n")
+            sys.stdout.flush()
+            return "".join(buffer)
+        if ch == "\x03":
+            sys.stdout.write("^C\n")
+            sys.stdout.flush()
+            raise KeyboardInterrupt
+        if ch in ("\x04", "\x1a"):
+            if not buffer:
+                sys.stdout.write("\n")
+                sys.stdout.flush()
+                raise EOFError
+            continue
+        if ch == "\x08":
+            if cursor > 0:
+                del buffer[cursor - 1]
+                cursor -= 1
+                redraw()
+            continue
+        if ch in ("\x00", "\xe0"):
+            code = msvcrt.getwch()
+            if code == "H":      # ↑
+                if index > 0:
+                    if index == len(history):
+                        draft = "".join(buffer)
+                    index -= 1
+                    buffer = list(history[index])
+                    cursor = len(buffer)
+            elif code == "P":    # ↓
+                if index < len(history):
+                    index += 1
+                    if index == len(history):
+                        buffer = list(draft)
+                    else:
+                        buffer = list(history[index])
+                    cursor = len(buffer)
+            elif code == "K":    # ←
+                cursor = max(0, cursor - 1)
+            elif code == "M":    # →
+                cursor = min(len(buffer), cursor + 1)
+            elif code == "G":    # Home
+                cursor = 0
+            elif code == "O":    # End
+                cursor = len(buffer)
+            elif code == "S":    # Delete
+                if cursor < len(buffer):
+                    del buffer[cursor]
+            redraw()
+            continue
+        if ch == "\t" or not ch.isprintable():
+            continue
+        buffer.insert(cursor, ch)
+        cursor += 1
+        redraw()
+
+
+def _read_line(prompt: str, history: list[str]) -> str:
+    """读取一行；Windows 终端用自带编辑器支持 ↑/↓ 历史，其它环境交给 input()。"""
+    if os.name == "nt" and sys.stdin.isatty() and sys.stdout.isatty():
+        try:
+            return _read_line_windows(prompt, history)
+        except (KeyboardInterrupt, EOFError):
+            raise
+        except Exception:
+            return input(prompt)
+    return input(prompt)
 
 
 def _split_command(text: str) -> list[str]:
@@ -95,14 +191,15 @@ def run_repl(group: click.Group, version: str) -> None:
     """进入 hzgt 子环境，直到用户输入 exit / quit 或 EOF。"""
     console.panel(f"HZGT 子环境 · v{version}", [
         "直接输入命令，无需 hzgt 前缀；输入 help 查看全部命令。",
-        "示例: ips  /  fs ./share -p 9000  /  demo 1  /  set pip.url <地址>",
+        "示例: ips  /  fs ./share -p 9000  /  demo 1  /  set pip.url_num 2",
     ])
     # 进入子环境时输出完整命令帮助，而不是只给两行示例
     _show_repl_help(group)
 
+    history: list[str] = []
     while True:
         try:
-            line = input("-->> ")
+            line = _read_line("-->> ", history)
         except KeyboardInterrupt:
             # 空提示符下的 Ctrl+C 视为退出；先屏蔽后续中断再打印退出信息
             _ignore_sigint()
@@ -117,6 +214,8 @@ def run_repl(group: click.Group, version: str) -> None:
         text = line.strip()
         if not text:
             continue
+        if not history or history[-1] != text:
+            history.append(text)
 
         lower = text.lower()
         if lower in ("exit", "quit", "q", "/q", "/e"):

@@ -119,13 +119,13 @@ mysql = Mysqlop(host=cfg.MYSQL_HOST, port=cfg.MYSQL_PORT,
 | [core/decorator.md](./core/decorator.md) | `gettime` / `vargs` / `dual_support` |
 | [core/autoconfig.md](./core/autoconfig.md) | `AutoConfig` / `ConditionalDefault` 环境变量与 `.env` 配置 |
 | [core/sysutils.md](./core/sysutils.md) | `is_admin` / `run_cmd` |
-| [core/fileop.md](./core/fileop.md) | `bitconv` / `getfsize` / `ensure_file` / `ensure_suffix` / `truncate_fname` |
+| [core/fileop.md](./core/fileop.md) | `bitconv` / `getfsize` / `ensure_dir` / `ensure_file` / `ensure_suffix` / `truncate_fname` |
 | [core/ipss.md](./core/ipss.md) | `getip` / `get_server_urls` / 缓存 |
 | [core/log.md](./core/log.md) | `set_log`：控制台/文件/JSON/异步日志、动态字段与颜色边界 |
 | [core/strop.md](./core/strop.md) | `pic` / `restrop` |
 | [core/terminal.md](./core/terminal.md) | `TerminalCanvas`：ANSI 终端画布（光标定位 / 清屏 / 双缓冲渲染） |
 | [core/cmdline.md](./core/cmdline.md) | `hzgt ftps` / `hzgt fs` / `hzgt docs` / `hzgt ips` 命令行 |
-| [tools/ini.md](./tools/ini.md) | `readini` / `saveini`：嵌套字典与 INI 互转 |
+| [tools/ini.md](./tools/ini.md) | `readini` / `saveini` / `IniDict`：嵌套字典与 INI 互转，可保留注释 |
 | [tools/register.md](./tools/register.md) | `Func_Register` / `Class_Register`：`Mapping` 式注册器 |
 
 ## 通用约定
@@ -134,7 +134,7 @@ mysql = Mysqlop(host=cfg.MYSQL_HOST, port=cfg.MYSQL_PORT,
 
 ```python
 from hzgt.tools import Mysqlop, SQLiteop, Pgop, Mqttop, Ftpserver, Ftpclient
-from hzgt.tools import file_server, Smtpop, readini, saveini, Func_Register, Class_Register
+from hzgt.tools import file_server, Smtpop, IniDict, readini, saveini, Func_Register, Class_Register
 from hzgt.core import set_log, restrop, pic, getip, gettime, vargs, AutoConfig, TerminalCanvas
 ```
 

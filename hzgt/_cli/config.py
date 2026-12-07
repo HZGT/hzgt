@@ -2,7 +2,7 @@
 
 配置保存在 ``~/.hzgt/config.ini``，使用 :func:`hzgt.tools.ini.readini` /
 :func:`~hzgt.tools.ini.saveini` 读写。键以 ``section.key`` 形式对外暴露，
-例如 ``pip.url``、``cli.max_logs``。
+例如 ``pip.url_num``、``cli.max_logs``。
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from ..core.fileop import ensure_dir
 from ..tools.ini import readini, saveini
 
 CONFIG_DIR = Path.home() / ".hzgt"
@@ -19,9 +20,21 @@ CONFIG_FILE = CONFIG_DIR / "config.ini"
 LOG_DIR = CONFIG_DIR / "logs"
 
 TSINGHUA_INDEX = "https://pypi.tuna.tsinghua.edu.cn/simple"
+PYPI_INDEX = "https://pypi.org/simple"
+
+# 包索引候选；序号从 1 开始，顺序即 set 时展示的顺序
+PIP_INDEXES: tuple[tuple[str, str], ...] = (
+    ("清华源", TSINGHUA_INDEX),
+    ("阿里云", "https://mirrors.aliyun.com/pypi/simple"),
+    ("中科大", "https://pypi.mirrors.ustc.edu.cn/simple"),
+    ("腾讯云", "https://mirrors.cloud.tencent.com/pypi/simple"),
+    ("华为云", "https://repo.huaweicloud.com/repository/pypi/simple"),
+    ("PyPI 官方", PYPI_INDEX),
+)
+DEFAULT_PIP_URL_NUM = 1
 
 DEFAULTS: dict[str, dict[str, Any]] = {
-    "pip": {"url": TSINGHUA_INDEX},
+    "pip": {"url_num": DEFAULT_PIP_URL_NUM},
     "cli": {"max_logs": 8},
     "logs": {"lines": 20},
     "upgrade": {"pre": False},
@@ -29,11 +42,74 @@ DEFAULTS: dict[str, dict[str, Any]] = {
 
 # 键 -> (类型, 说明)，同时用于 get 列表和 set/reset 校验
 KEYS: dict[str, tuple[type, str]] = {
-    "pip.url": (str, "install 和 upgrade 使用的 Python 包索引地址；默认清华源"),
+    "pip.url_num": (
+        int,
+        f"install / upgrade 使用的包索引序号（1-{len(PIP_INDEXES)}）；"
+        f"1=清华源（默认），{len(PIP_INDEXES)}=PyPI 官方（原生）",
+    ),
     "cli.max_logs": (int, "长驻命令画布日志区保留的最大行数（1-50）"),
     "logs.lines": (int, "hzgt logs <组件> 未指定 -n 时默认显示的最后行数"),
     "upgrade.pre": (bool, "hzgt upgrade 时是否允许安装预发布版本（true/false）"),
 }
+
+
+def pip_index_items() -> list[tuple[int, str, str]]:
+    """返回 ``(序号, 源名称, 地址)`` 列表，序号从 1 开始。"""
+    return [(num, name, url) for num, (name, url) in enumerate(PIP_INDEXES, 1)]
+
+
+def _index_key(url: Any) -> str:
+    return str(url).strip().rstrip("/").lower()
+
+
+def pip_index_num_by_url(url: str) -> int | None:
+    """按地址查找已收录的序号；未收录时返回 ``None``。"""
+    target = _index_key(url)
+    for num, _, item in pip_index_items():
+        if _index_key(item) == target:
+            return num
+    return None
+
+
+def _valid_index_num(num: Any) -> int:
+    try:
+        value = int(num)
+    except (TypeError, ValueError):
+        return DEFAULT_PIP_URL_NUM
+    if not 1 <= value <= len(PIP_INDEXES):
+        return DEFAULT_PIP_URL_NUM
+    return value
+
+
+def pip_index_url(num: Any) -> str:
+    """把序号转换为索引地址；越界或非法序号回退默认源。"""
+    return PIP_INDEXES[_valid_index_num(num) - 1][1]
+
+
+def pip_index_name(num: Any) -> str:
+    """把序号转换为源名称；越界或非法序号回退默认源。"""
+    return PIP_INDEXES[_valid_index_num(num) - 1][0]
+
+
+def _pip_index_comment(current: int) -> str:
+    """生成 config.ini 中 pip.url_num 的完整候选说明。"""
+    current = _valid_index_num(current)
+    lines = [
+        f"# 当前序号: {current}（{pip_index_name(current)}）",
+        "# 包索引序号（install / upgrade 使用）：",
+    ]
+    for num, name, url in pip_index_items():
+        tags = []
+        if num == DEFAULT_PIP_URL_NUM:
+            tags.append("默认")
+        if _index_key(url) == _index_key(PYPI_INDEX):
+            tags.append("原生")
+        if num == current:
+            tags.append("当前")
+        tag_text = f"（{'、'.join(tags)}）" if tags else ""
+        lines.append(f"#   {num} = {name}{tag_text}  {url}")
+    lines.append("# 修改: hzgt set pip.url_num   # 按提示输入序号")
+    return "\n".join(lines)
 
 # ---- 写入 config.ini 时自动附加的注释（saveini 本身不保存注释） ----
 _FILE_HEADER = """\
@@ -48,14 +124,13 @@ _FILE_HEADER = """\
 """
 
 _SECTION_COMMENTS = {
-    "pip": "# [pip] install / upgrade 使用的包索引",
+    "pip": "# [pip] install / upgrade 使用的包索引（按序号选择）",
     "cli": "# [cli] 命令行显示相关的通用设置",
     "logs": "# [logs] 日志查看相关的默认值",
     "upgrade": "# [upgrade] hzgt 自升级相关设置",
 }
 
 _KEY_COMMENTS = {
-    "pip.url": "# 包索引地址。install 和 upgrade 默认使用；也可用 -i 或 HZGT_INDEX_URL 临时覆盖",
     "cli.max_logs": "# 画布日志区保留的最大行数，范围 1-50；越大占用屏幕越多",
     "logs.lines": "# hzgt logs <组件> 不写 -n 时默认显示的最后行数；例如 20",
     "upgrade.pre": "# 升级时是否允许预发布版本：true 允许，false 只升级正式版",
@@ -77,9 +152,17 @@ def _decorate_config(text: str) -> str:
                 out.append(comment)
         elif "=" in stripped:
             key = stripped.split("=", 1)[0].strip()
-            comment = _KEY_COMMENTS.get(f"{section}.{key}")
-            if comment:
-                out.append(comment)
+            full = f"{section}.{key}"
+            if full == "pip.url_num":
+                try:
+                    current = int(stripped.split("=", 1)[1].strip())
+                except ValueError:
+                    current = DEFAULT_PIP_URL_NUM
+                out.append(_pip_index_comment(current))
+            else:
+                comment = _KEY_COMMENTS.get(full)
+                if comment:
+                    out.append(comment)
         out.append(line)
     return "\n".join(out) + "\n"
 
@@ -122,18 +205,30 @@ def _warn(message: str) -> None:
 def load_config() -> dict:
     """读取用户配置；文件不存在、损坏或类型错误时回退默认值。"""
     config = default_config()
+    legacy_url = None
     if CONFIG_FILE.is_file():
         try:
-            _merge(config, readini(str(CONFIG_FILE)))
+            raw = readini(str(CONFIG_FILE))
+            pip_section = raw.get("pip")
+            if isinstance(pip_section, dict):
+                # 兼容旧版 pip.url：能匹配候选源时转换为序号
+                legacy_url = pip_section.pop("url", None)
+                if legacy_url is not None and "url_num" not in pip_section:
+                    number = pip_index_num_by_url(str(legacy_url))
+                    if number is not None:
+                        pip_section["url_num"] = number
+            _merge(config, raw)
         except Exception as exc:
             _warn(f"配置文件读取失败，已使用默认值: {exc}")
     _validate(config)
+    if legacy_url is not None:
+        _warn("配置项 pip.url 已改为 pip.url_num（按序号选择），"
+              "可用 hzgt set pip.url_num 重新设置")
     return config
 
 
 def save_config(config: dict) -> None:
     """把配置写回 ``~/.hzgt/config.ini``，并补回详细注释。"""
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     saveini(str(CONFIG_FILE), config)
     try:
         text = CONFIG_FILE.read_text(encoding="utf-8")
@@ -144,8 +239,8 @@ def save_config(config: dict) -> None:
 
 def ensure_dirs() -> None:
     """确保用户目录 ``~/.hzgt`` 与日志目录存在。"""
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    ensure_dir(CONFIG_DIR)
+    ensure_dir(LOG_DIR)
 
 
 def _split(key: str) -> tuple[str, str]:
@@ -172,7 +267,15 @@ def _coerce(key: str, value: Any) -> Any:
             return False
         raise ValueError(f"{key} 需要布尔值（true/false）")
     if kind is int:
-        return int(str(value).strip())
+        try:
+            number = int(str(value).strip())
+        except ValueError:
+            if key == "pip.url_num":
+                raise ValueError(f"{key} 需要 1-{len(PIP_INDEXES)} 的序号")
+            raise
+        if key == "pip.url_num" and not 1 <= number <= len(PIP_INDEXES):
+            raise ValueError(f"{key} 需要 1-{len(PIP_INDEXES)} 的序号")
+        return number
     return str(value)
 
 
@@ -229,11 +332,10 @@ def flat_items(config: dict | None = None) -> list[tuple[str, Any, Any]]:
 
 
 def resolve_pip_index(explicit: str | None = None) -> str:
-    """按 ``显式参数 > HZGT_INDEX_URL > 用户配置 > 清华源`` 的顺序取索引。"""
+    """按 ``显式参数 > HZGT_INDEX_URL > 配置 pip.url_num > 清华源`` 的顺序取索引。"""
     if explicit:
         return explicit
     env = os.environ.get("HZGT_INDEX_URL")
     if env:
         return env
-    value = get_value("pip.url")
-    return str(value) if value else TSINGHUA_INDEX
+    return pip_index_url(get_value("pip.url_num"))

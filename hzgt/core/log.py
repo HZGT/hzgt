@@ -19,6 +19,7 @@ from typing import Any, Callable, List, Literal, Mapping, Optional, Union
 
 from ._internal.constants import LOG_LEVEL as LOG_LEVEL_CONST
 from .decorator import vargs
+from .fileop import ensure_dir
 from ._internal.loghandlers import (
     _RESERVED_CONTEXT_NAMES,
     _PathFilter,
@@ -380,7 +381,7 @@ def set_log(
         # 目录只建一次；失败则跳过文件类输出，控制台仍然可用
         if fpath and (file_enabled or json_enabled):
             try:
-                os.makedirs(fpath, exist_ok=True)
+                ensure_dir(fpath)
             except OSError as exc:
                 _warn_external(f"日志目录创建失败，已跳过文件/JSON 输出: {exc}")
                 file_enabled = False

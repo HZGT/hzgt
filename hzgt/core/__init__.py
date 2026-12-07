@@ -4,7 +4,7 @@
 from .strop import pic, restrop
 
 # 文件
-from .fileop import bitconv, getfsize, ensure_file, ensure_suffix, truncate_fname
+from .fileop import bitconv, getfsize, ensure_dir, ensure_file, ensure_suffix, truncate_fname
 
 # 装饰器 gettime 获取函数执行时间
 from .decorator import gettime, vargs, dual_support
@@ -26,7 +26,7 @@ from .terminal import TerminalCanvas
 
 __all__ = [
     "pic", "restrop",
-    "bitconv", "getfsize", "ensure_file", "ensure_suffix", "truncate_fname",
+    "bitconv", "getfsize", "ensure_dir", "ensure_file", "ensure_suffix", "truncate_fname",
     "gettime", "vargs", "dual_support",
     "set_log", 
     "getip", "get_server_urls", "clear_ip_cache",

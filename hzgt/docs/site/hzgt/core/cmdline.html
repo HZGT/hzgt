@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>命令行：cmdline · hzgt 文档</title>
-<meta name="description" content="模块位置：hzgt/cmdline.py。发布名与入口点保持现状，安装后命令名为 hzgt：">
+<meta name="description" content="入口：hzgt/cmdline.py，只负责注册子命令、分发与异常处理。具体命令实现在 hzgt/_cli/*_cmd.py，公共辅助在 hzgt/_cli/base.py。发布名与入口点保持现状， 安装后命令名为 hz…">
 <link rel="stylesheet" href="../../assets/style.css">
 </head>
 <body>
@@ -20,18 +20,23 @@
 </header>
 <div class="layout with-toc">
   <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
-  <aside class="sidebar" id="sidebar"><nav class="sidebar-nav" aria-label="文档导航"><a class="nav-home" href="../../index.html"><span class="nav-home-icon">⌂</span>文档首页</a><div class="nav-group"><div class="nav-group-title"><span>hzgt</span><span class="nav-count">20</span></div><ul class="nav-list"><li><a class="nav-link" href="../README.html" title="hzgt 文档">索引</a></li><li class="nav-dir"><div class="nav-dir-title">core</div><ul class="nav-list"><li><a class="nav-link" href="autoconfig.html" title="配置：AutoConfig / ConditionalDefault">autoconfig</a></li><li><a class="nav-link active" href="cmdline.html" aria-current="page" title="命令行：cmdline">cmdline</a></li><li><a class="nav-link" href="decorator.html" title="装饰器：gettime / vargs / dual_support">decorator</a></li><li><a class="nav-link" href="fileop.html" title="文件：bitconv / getfsize / ensure_file / ensure_suffix / truncate_fname">fileop</a></li><li><a class="nav-link" href="ipss.html" title="网络：getip / get_server_urls">ipss</a></li><li><a class="nav-link" href="log.html" title="日志：set_log">log</a></li><li><a class="nav-link" href="strop.html" title="字符串：pic / restrop">strop</a></li><li><a class="nav-link" href="sysutils.html" title="系统：is_admin / run_cmd">sysutils</a></li><li><a class="nav-link" href="terminal.html" title="终端画布：TerminalCanvas">terminal</a></li></ul></li><li class="nav-dir"><div class="nav-dir-title">tools</div><ul class="nav-list"><li class="nav-dir"><div class="nav-dir-title">sql</div><ul class="nav-list"><li><a class="nav-link" href="../tools/sql/mysql.html" title="Mysqlop（MySQL）">mysql</a></li><li><a class="nav-link" href="../tools/sql/postgres.html" title="Pgop（PostgreSQL）">postgres</a></li><li><a class="nav-link" href="../tools/sql/sqlhistory.html" title="SQLHistoryRecord 和 SQLHistory 类">sqlhistory</a></li><li><a class="nav-link" href="../tools/sql/sqlite.html" title="SQLiteop（SQLite）">sqlite</a></li></ul></li><li><a class="nav-link" href="../tools/fileserver.html" title="文件服务：file_server">fileserver</a></li><li><a class="nav-link" href="../tools/ftp.html" title="FTP：Ftpserver / Ftpclient">ftp</a></li><li><a class="nav-link" href="../tools/ini.html" title="INI：readini / saveini">ini</a></li><li><a class="nav-link" href="../tools/mqtt.html" title="Mqttop（MQTT）">mqtt</a></li><li><a class="nav-link" href="../tools/register.html" title="注册器：Func_Register / Class_Register">register</a></li><li><a class="nav-link" href="../tools/smtp.html" title="邮件：Smtpop">smtp</a></li></ul></li></ul></div></nav></aside>
+  <aside class="sidebar" id="sidebar"><nav class="sidebar-nav" aria-label="文档导航"><a class="nav-home" href="../../index.html"><span class="nav-home-icon">⌂</span>文档首页</a><div class="nav-group"><div class="nav-group-title"><span>hzgt</span><span class="nav-count">20</span></div><ul class="nav-list"><li><a class="nav-link" href="../README.html" title="hzgt 文档">索引</a></li><li class="nav-dir"><div class="nav-dir-title">core</div><ul class="nav-list"><li><a class="nav-link" href="autoconfig.html" title="配置：AutoConfig / ConditionalDefault">autoconfig</a></li><li><a class="nav-link active" href="cmdline.html" aria-current="page" title="命令行：cmdline">cmdline</a></li><li><a class="nav-link" href="decorator.html" title="装饰器：gettime / vargs / dual_support">decorator</a></li><li><a class="nav-link" href="fileop.html" title="文件：bitconv / getfsize / ensure_dir / ensure_file / ensure_suffix / truncate_fname">fileop</a></li><li><a class="nav-link" href="ipss.html" title="网络：getip / get_server_urls">ipss</a></li><li><a class="nav-link" href="log.html" title="日志：set_log">log</a></li><li><a class="nav-link" href="strop.html" title="字符串：pic / restrop">strop</a></li><li><a class="nav-link" href="sysutils.html" title="系统：is_admin / run_cmd">sysutils</a></li><li><a class="nav-link" href="terminal.html" title="终端画布：TerminalCanvas">terminal</a></li></ul></li><li class="nav-dir"><div class="nav-dir-title">tools</div><ul class="nav-list"><li class="nav-dir"><div class="nav-dir-title">sql</div><ul class="nav-list"><li><a class="nav-link" href="../tools/sql/mysql.html" title="Mysqlop（MySQL）">mysql</a></li><li><a class="nav-link" href="../tools/sql/postgres.html" title="Pgop（PostgreSQL）">postgres</a></li><li><a class="nav-link" href="../tools/sql/sqlhistory.html" title="SQLHistoryRecord 和 SQLHistory 类">sqlhistory</a></li><li><a class="nav-link" href="../tools/sql/sqlite.html" title="SQLiteop（SQLite）">sqlite</a></li></ul></li><li><a class="nav-link" href="../tools/fileserver.html" title="文件服务：file_server">fileserver</a></li><li><a class="nav-link" href="../tools/ftp.html" title="FTP：Ftpserver / Ftpclient">ftp</a></li><li><a class="nav-link" href="../tools/ini.html" title="INI：readini / saveini / IniDict">ini</a></li><li><a class="nav-link" href="../tools/mqtt.html" title="Mqttop（MQTT）">mqtt</a></li><li><a class="nav-link" href="../tools/register.html" title="注册器：Func_Register / Class_Register">register</a></li><li><a class="nav-link" href="../tools/smtp.html" title="邮件：Smtpop">smtp</a></li></ul></li></ul></div></nav></aside>
   <main class="main" id="content">
     <nav class="breadcrumb" aria-label="面包屑"><a href="../../index.html">首页</a><span class="crumb-sep">/</span><a href="../README.html">hzgt</a><span class="crumb-sep">/</span><span>core</span><span class="crumb-sep">/</span><span class="crumb-current">命令行：cmdline</span></nav>
     <article class="markdown-body"><h1 id="命令行cmdline">命令行：<code>cmdline</code><a class="heading-anchor" href="#命令行cmdline" aria-label="复制锚点">#</a></h1>
-<p>模块位置：<code>hzgt/cmdline.py</code>。发布名与入口点保持现状，安装后命令名为 <code>hzgt</code>：</p>
+<p>入口：<code>hzgt/cmdline.py</code>，只负责注册子命令、分发与异常处理。具体命令实现在
+<code>hzgt/_cli/*_cmd.py</code>，公共辅助在 <code>hzgt/_cli/base.py</code>。发布名与入口点保持现状，
+安装后命令名为 <code>hzgt</code>：</p>
 <div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>--help
 hzgt<span class="w"> </span>-v
 </code></pre></div>
-<blockquote><p><code>cmdline.py</code> 位于包根目录而不是 <code>core/</code>，因为它编排的是 <code>tools</code> 侧能力（FTP、文件服务）
-与 <code>core.ipss</code>，属于统一入口而不是基础工具；文档放在 core 分组仅为了与“基础入口”一起查阅。</p>
-<p>文件内只保留命令定义与入口编排；IP 结果格式化、click 换行补丁、纯文本表格渲染等
-辅助实现已集中到内部模块 <code>hzgt/_cli/formatting.py</code>，不属于对外公开 API。</p></blockquote>
+<blockquote><p>入口文件保留在包根目录，是因为 <code>setup.py</code> 的 console_scripts 指向
+<code>hzgt.cmdline:main</code>；它编排的是 <code>tools</code> 侧能力（FTP、文件服务）与 <code>core.ipss</code>，
+属于统一入口而不是基础工具。</p>
+<p>具体的 <code>ftps</code> / <code>fs</code> / <code>docs</code> / <code>ips</code> / <code>demos</code> / <code>install</code> / <code>upgrade</code> /
+<code>set/get/reset</code> / <code>status/doctor/logs/clean</code> 分别位于 <code>hzgt/_cli/</code> 下的命令模块；
+IP 结果格式化、click 换行补丁、纯文本表格渲染等辅助实现仍在
+<code>hzgt/_cli/formatting.py</code>，均不属于对外公开 API。</p></blockquote>
 <h2 id="输出方式">输出方式<a class="heading-anchor" href="#输出方式" aria-label="复制锚点">#</a></h2>
 <p>所有命令统一走 <code>hzgt/_cli</code> 的输出层，不再使用 click 的默认 echo：</p>
 <div class="table-wrap"><table><thead><tr><th class="align-left">模块</th><th class="align-left">作用</th></tr></thead><tbody><tr><td class="align-left"><code>_cli/console.py</code></td><td class="align-left">行式 Console：面板、表格、帮助、颜色与 TTY 降级</td></tr><tr><td class="align-left"><code>_cli/live.py</code></td><td class="align-left">长驻命令的画布日志面板，只保留最近几条日志</td></tr><tr><td class="align-left"><code>_cli/help.py</code></td><td class="align-left">把 click 帮助文本渲染成 Console 面板</td></tr><tr><td class="align-left"><code>_cli/traceback.py</code></td><td class="align-left">过滤第三方堆栈，只保留项目/hzgt 相关帧</td></tr></tbody></table></div>
@@ -55,6 +60,7 @@ hzgt<span class="w"> </span>-v
 </code></pre></div>
 <ul>
 <li>行首提示符为 <code>--&gt;&gt;</code>，直接输入命令名即可，无需再写 <code>hzgt</code> 前缀。</li>
+<li><code>↑</code> / <code>↓</code> 浏览本次会话输入过的命令；历史只保留在当前子环境，退出后清空。</li>
 <li>进入子环境时会输出完整的命令帮助；输入 <code>hzgt</code>、<code>help</code>、<code>h</code>、<code>/h</code> 或 <code>-h</code> 都会再次显示。</li>
 <li><code>help fs</code> / <code>h fs</code> 查看单条命令的完整参数说明。</li>
 <li><code>exit</code> / <code>quit</code> / <code>q</code> / <code>/q</code> / <code>/e</code> / 空提示符下的 <code>Ctrl+C</code> 退出，
@@ -76,24 +82,25 @@ hzgt<span class="w"> </span>-v
 <p>按命令分段（<code>[ips]</code>、<code>[logs]</code>、<code>[doctor]</code>、<code>[status]</code>、<code>[ftps]</code>、<code>[server]</code>），
 修改后下一次执行命令自动生效。</p>
 <h2 id="子命令">子命令<a class="heading-anchor" href="#子命令" aria-label="复制锚点">#</a></h2>
-<div class="table-wrap"><table><thead><tr><th class="align-left">命令</th><th class="align-left">作用</th></tr></thead><tbody><tr><td class="align-left"><code>hzgt ftps</code></td><td class="align-left">启动 FTP 服务端</td></tr><tr><td class="align-left"><code>hzgt fs</code></td><td class="align-left">启动文件服务器</td></tr><tr><td class="align-left"><code>hzgt docs</code></td><td class="align-left">启动本地文档服务器</td></tr><tr><td class="align-left"><code>hzgt ips</code></td><td class="align-left">输出本机网络接口地址</td></tr><tr><td class="align-left"><code>hzgt demos</code> / <code>hzgt demo</code></td><td class="align-left">运行示例程序（支持编号，如 <code>hzgt demo 1</code>）</td></tr><tr><td class="align-left"><code>hzgt install</code></td><td class="align-left">把可选依赖安装到当前 Python 环境（默认清华镜像）</td></tr><tr><td class="align-left"><code>hzgt upgrade</code></td><td class="align-left">检查并升级 hzgt 自身</td></tr><tr><td class="align-left"><code>hzgt set</code> / <code>get</code> / <code>reset</code></td><td class="align-left">修改、读取、重置用户配置</td></tr><tr><td class="align-left"><code>hzgt status</code></td><td class="align-left">查看版本、环境、配置与可选依赖</td></tr><tr><td class="align-left"><code>hzgt doctor</code></td><td class="align-left">检查运行环境是否正常</td></tr><tr><td class="align-left"><code>hzgt logs</code></td><td class="align-left">查看 <code>~/.hzgt/logs</code> 下的日志（可按 fs / docs / ftps 过滤）</td></tr><tr><td class="align-left"><code>hzgt clean</code></td><td class="align-left">清理日志与缓存</td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th class="align-left">命令</th><th class="align-left">作用</th></tr></thead><tbody><tr><td class="align-left"><code>hzgt ftps</code></td><td class="align-left">FTP 服务：显示帮助 / <code>-au</code> 添加用户 / <code>start</code> 启动</td></tr><tr><td class="align-left"><code>hzgt fs</code></td><td class="align-left">启动文件服务器</td></tr><tr><td class="align-left"><code>hzgt docs</code></td><td class="align-left">启动本地文档服务器</td></tr><tr><td class="align-left"><code>hzgt ips</code></td><td class="align-left">输出本机网络接口地址</td></tr><tr><td class="align-left"><code>hzgt demos</code> / <code>hzgt demo</code></td><td class="align-left">运行示例程序（支持编号，如 <code>hzgt demo 1</code>）</td></tr><tr><td class="align-left"><code>hzgt install</code></td><td class="align-left">把可选依赖安装到当前 Python 环境（包索引按 <code>pip.url_num</code> 选择，默认清华源）</td></tr><tr><td class="align-left"><code>hzgt upgrade</code></td><td class="align-left">检测当前源与 PyPI 后，确认升级 hzgt 自身</td></tr><tr><td class="align-left"><code>hzgt set</code> / <code>get</code> / <code>reset</code></td><td class="align-left">修改、读取、重置用户配置</td></tr><tr><td class="align-left"><code>hzgt status</code></td><td class="align-left">查看版本、环境、配置与可选依赖</td></tr><tr><td class="align-left"><code>hzgt doctor</code></td><td class="align-left">检查运行环境是否正常</td></tr><tr><td class="align-left"><code>hzgt logs</code></td><td class="align-left">查看 <code>~/.hzgt/logs</code> 下的日志（可按 fs / docs / ftps 过滤）</td></tr><tr><td class="align-left"><code>hzgt clean</code></td><td class="align-left">清理日志与缓存</td></tr></tbody></table></div>
 <p>全局选项：</p>
 <div class="table-wrap"><table><thead><tr><th class="align-left">选项</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>-h</code> / <code>--help</code></td><td class="align-left">帮助</td></tr><tr><td class="align-left"><code>-v</code> / <code>--version</code></td><td class="align-left">显示版本后退出</td></tr></tbody></table></div>
 <h2 id="hzgt-ftps"><code>hzgt ftps</code><a class="heading-anchor" href="#hzgt-ftps" aria-label="复制锚点">#</a></h2>
 <div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>ftps<span class="w"> </span><span class="o">[</span>DIRECTORY<span class="o">]</span><span class="w"> </span><span class="o">[</span>-r<span class="w"> </span>RES<span class="o">]</span><span class="w"> </span><span class="o">[</span>-p<span class="w"> </span>PORT<span class="o">]</span><span class="w"> </span><span class="o">[</span>-pe<span class="w"> </span>PERM<span class="o">]</span><span class="w"> </span><span class="o">[</span>-u<span class="w"> </span>USER<span class="o">]</span><span class="w"> </span><span class="o">[</span>-pw<span class="w"> </span>PASSWORD<span class="o">]</span>
-<span class="w">          </span><span class="o">[</span>-rl<span class="w"> </span>READ_LIMIT<span class="o">]</span><span class="w"> </span><span class="o">[</span>-wl<span class="w"> </span>WRITE_LIMIT<span class="o">]</span>
+<span class="w">          </span><span class="o">[</span>-rl<span class="w"> </span>READ_LIMIT<span class="o">]</span><span class="w"> </span><span class="o">[</span>-wl<span class="w"> </span>WRITE_LIMIT<span class="o">]</span><span class="w"> </span><span class="o">[</span>-s/--start<span class="o">]</span><span class="w"> </span><span class="o">[</span>-au/--add-user<span class="o">]</span>
 </code></pre></div>
-<div class="table-wrap"><table><thead><tr><th class="align-left">参数/选项</th><th class="align-left">默认</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>DIRECTORY</code></td><td class="align-left">当前目录</td><td class="align-left">FTP 主目录</td></tr><tr><td class="align-left"><code>-r/--res</code></td><td class="align-left">本机局域网 IPv4</td><td class="align-left">监听地址</td></tr><tr><td class="align-left"><code>-p/--port</code></td><td class="align-left"><code>5001</code></td><td class="align-left">监听端口</td></tr><tr><td class="align-left"><code>-pe/--perm</code></td><td class="align-left"><code>elradfmwMT</code></td><td class="align-left">权限串</td></tr><tr><td class="align-left"><code>-u/--user</code></td><td class="align-left">当前用户名</td><td class="align-left">登录用户</td></tr><tr><td class="align-left"><code>-pw/--password</code></td><td class="align-left">当前用户名</td><td class="align-left">登录密码</td></tr><tr><td class="align-left"><code>-rl/--read-limit</code></td><td class="align-left"><code>20</code></td><td class="align-left">读取限速（MB/s）</td></tr><tr><td class="align-left"><code>-wl/--write-limit</code></td><td class="align-left"><code>20</code></td><td class="align-left">写入限速（MB/s）</td></tr><tr><td class="align-left"><code>-au/--add-user</code></td><td class="align-left">关闭</td><td class="align-left">交互式追加用户（目录/用户名/密码/权限）</td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th class="align-left">参数/选项</th><th class="align-left">默认</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>DIRECTORY</code></td><td class="align-left">当前目录</td><td class="align-left">无已保存用户时使用的 FTP 主目录</td></tr><tr><td class="align-left"><code>-r/--res</code></td><td class="align-left">本机局域网 IPv4</td><td class="align-left">监听地址</td></tr><tr><td class="align-left"><code>-p/--port</code></td><td class="align-left"><code>5001</code></td><td class="align-left">监听端口</td></tr><tr><td class="align-left"><code>-pe/--perm</code></td><td class="align-left"><code>elradfmwMT</code></td><td class="align-left">默认用户权限串</td></tr><tr><td class="align-left"><code>-u/--user</code></td><td class="align-left">当前用户名</td><td class="align-left">默认用户名（仅在无已保存用户时使用）</td></tr><tr><td class="align-left"><code>-pw/--password</code></td><td class="align-left">当前用户名</td><td class="align-left">默认密码（仅在无已保存用户时使用）</td></tr><tr><td class="align-left"><code>-rl/--read-limit</code></td><td class="align-left"><code>20</code></td><td class="align-left">读取限速（MB/s）</td></tr><tr><td class="align-left"><code>-wl/--write-limit</code></td><td class="align-left"><code>20</code></td><td class="align-left">写入限速（MB/s）</td></tr><tr><td class="align-left"><code>-s/--start</code></td><td class="align-left">关闭</td><td class="align-left">使用已保存用户启动 FTP 服务</td></tr><tr><td class="align-left"><code>-au/--add-user</code></td><td class="align-left">关闭</td><td class="align-left">交互式添加一个用户并保存，不启动</td></tr></tbody></table></div>
 <p>权限位：<code>e</code> 切目录、<code>l</code> 列表、<code>r</code> 下载、<code>a</code> 追加、<code>d</code> 删除、<code>f</code> 重命名、<code>m</code> 建目录、
 <code>w</code> 上传、<code>M</code> 改权限、<code>T</code> 改修改时间。</p>
-<div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>ftps<span class="w"> </span>./share<span class="w"> </span>-p<span class="w"> </span><span class="m">2121</span><span class="w"> </span>-u<span class="w"> </span>demo<span class="w"> </span>-pw<span class="w"> </span>demo
-hzgt<span class="w"> </span>ftps<span class="w"> </span>./share<span class="w"> </span>-au<span class="w">          </span><span class="c1"># 按提示逐步添加额外用户</span>
+<div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>ftps<span class="w">                      </span><span class="c1"># 显示帮助</span>
+hzgt<span class="w"> </span>ftps<span class="w"> </span>-au<span class="w">                  </span><span class="c1"># 添加一个用户并保存，不启动</span>
+hzgt<span class="w"> </span>ftps<span class="w"> </span>start<span class="w">                </span><span class="c1"># 使用已保存用户启动（等价于 -s/--start）</span>
+hzgt<span class="w"> </span>ftps<span class="w"> </span>-s<span class="w"> </span>./share<span class="w"> </span>-p<span class="w"> </span><span class="m">2121</span><span class="w">   </span><span class="c1"># 无已保存用户时，用指定目录启动</span>
 </code></pre></div>
-<p>启动后画布固定显示监听地址、可用地址、FTP 常用命令（<code>open &lt;地址&gt; &lt;端口&gt;</code>、
-<code>user &lt;用户名&gt; &lt;密码&gt;</code>、<code>ls</code>、<code>get</code>、<code>put</code>、<code>bye</code>）、用户列表、运行时间与限速，
-命令可直接复制到 FTP 客户端。
-<code>-au/--add-user</code> 会逐步询问目录、用户名、密码与权限；权限字符输错时保留原输入，
-标红无效字符后让用户直接修改。</p>
+<p>用户保存在 <code>~/.hzgt/ftps.json</code>，密码为明文，仅建议在内网使用。<code>-au</code> 每次只添加
+一个用户，用户名不能与已有用户重复；添加完成后必须再执行 <code>hzgt ftps start</code>
+（或 <code>-s/--start</code>）才会启动。启动后画布显示监听地址、FTP 常用命令（<code>open &lt;地址&gt; &lt;端口&gt;</code>、
+<code>user &lt;用户名&gt; &lt;密码&gt;</code>、<code>ls</code>、<code>get</code>、<code>put</code>、<code>bye</code>）、用户列表、运行时间与限速。</p>
 <h2 id="hzgt-fs"><code>hzgt fs</code><a class="heading-anchor" href="#hzgt-fs" aria-label="复制锚点">#</a></h2>
 <div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>fs<span class="w"> </span><span class="o">[</span>DIRECTORY<span class="o">]</span><span class="w"> </span><span class="o">[</span>-r<span class="w"> </span>RES<span class="o">]</span><span class="w"> </span><span class="o">[</span>-p<span class="w"> </span>PORT<span class="o">]</span>
 </code></pre></div>
@@ -141,7 +148,7 @@ hzgt<span class="w"> </span>demos<span class="w"> </span>terminal<span class="w"
 </code></pre></div>
 <p>把可选依赖安装到<strong>当前解释器</strong>（执行 <code>sys.executable -m pip install ...</code>），
 依赖定义与 <code>setup.py</code> 共用 <code>hzgt/__version/_extras.py</code>。</p>
-<p>默认包索引按 <code>命令行 -i &gt; HZGT_INDEX_URL &gt; 配置 pip.url &gt; 清华源</code> 的顺序解析；
+<p>默认包索引按 <code>命令行 -i &gt; HZGT_INDEX_URL &gt; 配置 pip.url_num（1-6） &gt; 清华源</code> 的顺序解析；
 <code>EXTRA</code> 之外的参数原样传给 <code>pip install</code>。如果自己传了 <code>-i</code> / <code>--index-url</code>，
 就不再追加默认镜像。</p>
 <div class="table-wrap"><table><thead><tr><th class="align-left">EXTRA</th><th class="align-left">内容</th></tr></thead><tbody><tr><td class="align-left"><code>mysql</code></td><td class="align-left">PyMySQL + cryptography</td></tr><tr><td class="align-left"><code>pg</code></td><td class="align-left">psycopg v3</td></tr><tr><td class="align-left"><code>pg2</code></td><td class="align-left">psycopg2</td></tr><tr><td class="align-left"><code>mqtt</code></td><td class="align-left">paho-mqtt</td></tr><tr><td class="align-left"><code>ftp</code></td><td class="align-left">pyftpdlib</td></tr><tr><td class="align-left"><code>all</code></td><td class="align-left">上述运行库合集</td></tr></tbody></table></div>
@@ -151,25 +158,56 @@ hzgt<span class="w"> </span>install<span class="w"> </span>mysql<span class="w">
 hzgt<span class="w"> </span>install<span class="w"> </span>mysql<span class="w"> </span>-i<span class="w"> </span>https://pypi.org/simple<span class="w">   </span><span class="c1"># 覆盖默认镜像</span>
 </code></pre></div>
 <h2 id="hzgt-upgrade"><code>hzgt upgrade</code><a class="heading-anchor" href="#hzgt-upgrade" aria-label="复制锚点">#</a></h2>
-<div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>upgrade<span class="w"> </span><span class="o">[</span>-c/--check<span class="o">]</span><span class="w"> </span><span class="o">[</span>-dr/--dry-run<span class="o">]</span><span class="w"> </span><span class="o">[</span>-i<span class="w"> </span>INDEX_URL<span class="o">]</span><span class="w"> </span><span class="o">[</span>--pre/--no-pre<span class="o">]</span>
+<div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>upgrade<span class="w"> </span><span class="o">[</span>-c/--check<span class="o">]</span><span class="w"> </span><span class="o">[</span>-dr/--dry-run<span class="o">]</span><span class="w"> </span><span class="o">[</span>-i<span class="w"> </span>INDEX_URL<span class="o">]</span><span class="w"> </span><span class="o">[</span>--pre/--no-pre<span class="o">]</span><span class="w"> </span><span class="o">[</span>-y/--yes<span class="o">]</span>
 </code></pre></div>
-<p>查询 PyPI 上的最新版本并展示，然后直接执行 <code>pip install -U hzgt</code>。</p>
-<div class="table-wrap"><table><thead><tr><th class="align-left">选项</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>-c/--check</code></td><td class="align-left">只检查是否有新版本，不安装</td></tr><tr><td class="align-left"><code>-dr/--dry-run</code></td><td class="align-left">只打印将执行的 pip 命令</td></tr><tr><td class="align-left"><code>-i/--index-url</code></td><td class="align-left">覆盖包索引（默认读取 <code>pip.url</code>）</td></tr><tr><td class="align-left"><code>--pre/--no-pre</code></td><td class="align-left">是否允许预发布版本（默认读取 <code>upgrade.pre</code>）</td></tr></tbody></table></div>
-<div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>upgrade
-hzgt<span class="w"> </span>upgrade<span class="w"> </span>-c
-hzgt<span class="w"> </span>upgrade<span class="w"> </span>-dr
+<p>先检测<strong>当前选择的源</strong>，再检测 <strong>PyPI 官方源</strong>，取两者中的最高版本：</p>
+<ul>
+<li>发现新版本时先询问是否更新，确认后才执行 <code>pip install -U hzgt</code>；</li>
+<li><code>-y/--yes</code> 跳过确认，直接升级；</li>
+<li>非交互环境（管道、CI）没有 <code>-y</code> 时会拒绝直接升级。</li>
+</ul>
+<div class="table-wrap"><table><thead><tr><th class="align-left">选项</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>-c/--check</code></td><td class="align-left">只检查是否有新版本，不安装</td></tr><tr><td class="align-left"><code>-dr/--dry-run</code></td><td class="align-left">只打印将执行的 pip 命令</td></tr><tr><td class="align-left"><code>-i/--index-url</code></td><td class="align-left">覆盖主包索引（默认读取 <code>pip.url_num</code>）</td></tr><tr><td class="align-left"><code>--pre/--no-pre</code></td><td class="align-left">是否允许预发布版本（默认读取 <code>upgrade.pre</code>）</td></tr><tr><td class="align-left"><code>-y/--yes</code></td><td class="align-left">跳过升级确认</td></tr></tbody></table></div>
+<div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>upgrade<span class="w">          </span><span class="c1"># 检测两个源，确认后升级</span>
+hzgt<span class="w"> </span>upgrade<span class="w"> </span>-y<span class="w">       </span><span class="c1"># 不询问，直接升级</span>
+hzgt<span class="w"> </span>upgrade<span class="w"> </span>-c<span class="w">       </span><span class="c1"># 只看是否有新版本</span>
+hzgt<span class="w"> </span>upgrade<span class="w"> </span>-dr<span class="w">      </span><span class="c1"># 只看将执行的命令</span>
 </code></pre></div>
-<p>源码方式运行时（没有 pip 安装记录）会给出提示，升级仍会执行。</p>
+<p>升级时优先使用检测到最高版本的源；两个源版本相同时使用当前选择的源。</p>
+<p>每次升级都会把 pip 的完整输出写入 <code>~/.hzgt/logs/upgrade/upgrade.log</code>：</p>
+<ul>
+<li>直接升级时，成功提示版本变化（如 <code>2026.12.5 → 2026.12.6</code>）和日志位置；
+失败时补打最后 20 行 pip 输出（TTY 画布退出后仍可见），并提示常见原因、
+重试方式与换源方式。</li>
+<li>Windows 下通过 <code>hzgt.exe</code> 运行时，<code>pip</code> 无法替换正在占用的 <code>hzgt.exe</code>。
+此时会启动独立后台进程，等当前 hzgt 退出后再执行升级：
+<ul>
+<li>子环境内执行 <code>hzgt upgrade</code> 后，需要退出 hzgt，升级才会真正开始；</li>
+<li>结果写入同一日志，并在下次启动 hzgt 时提示成功或失败；</li>
+<li>后台命令等价于 <code>python -m pip install -U hzgt -i &lt;当前源&gt;</code>。</li>
+</ul></li>
+</ul>
+<p>源码方式运行时（没有 pip 安装记录）会给出提示，确认后仍会尝试升级。</p>
 <h2 id="hzgt-set--get--reset"><code>hzgt set</code> / <code>get</code> / <code>reset</code><a class="heading-anchor" href="#hzgt-set--get--reset" aria-label="复制锚点">#</a></h2>
 <p>用户配置保存在 <code>~/.hzgt/config.ini</code>，通过库内的 <code>readini</code> / <code>saveini</code> 读写。</p>
-<div class="table-wrap"><table><thead><tr><th class="align-left">键</th><th class="align-left">默认</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>pip.url</code></td><td class="align-left">清华源</td><td class="align-left"><code>install</code> / <code>upgrade</code> 使用的包索引</td></tr><tr><td class="align-left"><code>cli.max_logs</code></td><td class="align-left"><code>8</code></td><td class="align-left">画布日志面板保留的日志行数</td></tr><tr><td class="align-left"><code>logs.lines</code></td><td class="align-left"><code>20</code></td><td class="align-left"><code>hzgt logs &lt;组件&gt;</code> 未指定 <code>-n</code> 时默认显示的行数</td></tr><tr><td class="align-left"><code>upgrade.pre</code></td><td class="align-left"><code>false</code></td><td class="align-left">升级时是否允许预发布版本</td></tr></tbody></table></div>
-<p><code>config.ini</code> 由 <code>saveini</code> 写入后会自动补回详细注释，说明每个键的作用与默认值。</p>
+<div class="table-wrap"><table><thead><tr><th class="align-left">键</th><th class="align-left">默认</th><th class="align-left">说明</th></tr></thead><tbody><tr><td class="align-left"><code>pip.url_num</code></td><td class="align-left"><code>1</code></td><td class="align-left"><code>install</code> / <code>upgrade</code> 使用的包索引序号（1=清华源，6=PyPI 官方）</td></tr><tr><td class="align-left"><code>cli.max_logs</code></td><td class="align-left"><code>8</code></td><td class="align-left">画布日志面板保留的日志行数</td></tr><tr><td class="align-left"><code>logs.lines</code></td><td class="align-left"><code>20</code></td><td class="align-left"><code>hzgt logs &lt;组件&gt;</code> 未指定 <code>-n</code> 时默认显示的行数</td></tr><tr><td class="align-left"><code>upgrade.pre</code></td><td class="align-left"><code>false</code></td><td class="align-left">升级时是否允许预发布版本</td></tr></tbody></table></div>
+<p>包索引按序号选择，不需要记地址：</p>
+<div class="table-wrap"><table><thead><tr><th class="align-left">序号</th><th class="align-left">源</th><th class="align-left">地址</th></tr></thead><tbody><tr><td class="align-left">1</td><td class="align-left">清华源（默认）</td><td class="align-left"><code>https://pypi.tuna.tsinghua.edu.cn/simple</code></td></tr><tr><td class="align-left">2</td><td class="align-left">阿里云</td><td class="align-left"><code>https://mirrors.aliyun.com/pypi/simple</code></td></tr><tr><td class="align-left">3</td><td class="align-left">中科大</td><td class="align-left"><code>https://pypi.mirrors.ustc.edu.cn/simple</code></td></tr><tr><td class="align-left">4</td><td class="align-left">腾讯云</td><td class="align-left"><code>https://mirrors.cloud.tencent.com/pypi/simple</code></td></tr><tr><td class="align-left">5</td><td class="align-left">华为云</td><td class="align-left"><code>https://repo.huaweicloud.com/repository/pypi/simple</code></td></tr><tr><td class="align-left">6</td><td class="align-left">PyPI 官方（原生）</td><td class="align-left"><code>https://pypi.org/simple</code></td></tr></tbody></table></div>
+<p><code>config.ini</code> 由 <code>saveini</code> 写入后会自动补回详细注释：<code>pip.url_num</code> 上方会列出
+全部序号、当前选择、默认源（清华）与原生源（PyPI）。</p>
+<p>说明：</p>
+<ul>
+<li><code>get</code> 的键说明来自代码里的 <code>KEYS</code>，不读取 <code>config.ini</code> 中的注释；</li>
+<li><code>set</code> / <code>reset</code> 保存时会重新生成标准注释，手工添加的注释不会保留；</li>
+<li>需要在读写 INI 时保留注释，使用
+<code>readini(path, keep_comments=True)</code> 得到 <code>IniDict</code>，再交给 <code>saveini</code>。</li>
+</ul>
 <div class="code-card"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="复制代码">复制</button></div><pre><code class="language-bash">hzgt<span class="w"> </span>get<span class="w">                                   </span><span class="c1"># 列出全部配置</span>
-hzgt<span class="w"> </span>get<span class="w"> </span>pip.url<span class="w">                           </span><span class="c1"># 读取单个配置</span>
-hzgt<span class="w"> </span><span class="nb">set</span><span class="w"> </span>pip.url<span class="w"> </span>https://pypi.org/simple<span class="w">   </span><span class="c1"># 设置默认源</span>
+hzgt<span class="w"> </span>get<span class="w"> </span>pip.url_num<span class="w">                       </span><span class="c1"># 当前序号、对应源、默认源、原生源与全部候选</span>
+hzgt<span class="w"> </span><span class="nb">set</span><span class="w"> </span>pip.url_num<span class="w">                       </span><span class="c1"># 列出候选源，按提示输入序号</span>
+hzgt<span class="w"> </span><span class="nb">set</span><span class="w"> </span>pip.url_num<span class="w"> </span><span class="m">2</span><span class="w">                     </span><span class="c1"># 直接选择 2 号源（阿里云）</span>
 hzgt<span class="w"> </span><span class="nb">set</span><span class="w"> </span>cli.max_logs<span class="w"> </span><span class="m">12</span>
 hzgt<span class="w"> </span><span class="nb">set</span><span class="w"> </span>upgrade.pre<span class="w"> </span><span class="nb">true</span>
-hzgt<span class="w"> </span>reset<span class="w"> </span>pip.url<span class="w">                         </span><span class="c1"># 恢复单个默认值（会确认）</span>
+hzgt<span class="w"> </span>reset<span class="w"> </span>pip.url_num<span class="w">                     </span><span class="c1"># 恢复默认包索引（1=清华源，会确认）</span>
 hzgt<span class="w"> </span>reset<span class="w">                                 </span><span class="c1"># 恢复全部默认值（会确认，删除配置文件）</span>
 hzgt<span class="w"> </span>reset<span class="w"> </span>-y<span class="w">                              </span><span class="c1"># 跳过确认</span>
 </code></pre></div>

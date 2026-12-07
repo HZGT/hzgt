@@ -122,6 +122,7 @@ mysql = Mysqlop(host=cfg.MYSQL_HOST, port=cfg.MYSQL_PORT,
 | `readini` / `saveini` | 读写 INI 文件，返回嵌套字典。 | [INI.md](hzgt/docs/hzgt/tools/ini.md) |
 | `bitconv` | 字节数转换为易读单位。 | [fileop.md](hzgt/docs/hzgt/core/fileop.md) |
 | `getfsize` | 获取文件或目录大小。 | [fileop.md](hzgt/docs/hzgt/core/fileop.md) |
+| `ensure_dir` | 确保目录存在，递归创建。 | [fileop.md](hzgt/docs/hzgt/core/fileop.md) |
 | `ensure_file` | 确保文件存在，自动创建父目录。 | [fileop.md](hzgt/docs/hzgt/core/fileop.md) |
 | `ensure_suffix` | 确保文件名带有指定后缀。 | [fileop.md](hzgt/docs/hzgt/core/fileop.md) |
 | `truncate_fname` | 按长度截断文件名并保留后缀。 | [fileop.md](hzgt/docs/hzgt/core/fileop.md) |

@@ -22,6 +22,7 @@ from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingTCPServer, ThreadingMixIn
 
+from ..core.fileop import ensure_dir
 from .ini import readini
 from ._internal.fileserver_assets import (
     _ul_li_css,
@@ -134,7 +135,7 @@ class _EnhancedHTTPRequestHandler(SimpleHTTPRequestHandler):
                 elif current_dir.endswith('upload'):
                     current_dir = current_dir[:-6]  # 去掉 'upload'
                 base_path = self.translate_path(current_dir)
-                os.makedirs(base_path, exist_ok=True)
+                ensure_dir(base_path)
 
                 # 最终完整路径（限制在共享根目录内，防止路径穿越）
                 full_path = os.path.join(base_path, safe_filename)

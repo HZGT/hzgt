@@ -96,6 +96,25 @@ def getfsize(filepath: str, timeout: int = 5) -> Tuple[Union[int, float], str, i
         return bitconv(fsize)
 
 
+def ensure_dir(dir_path: str) -> None:
+    """
+    确保目录存在（递归创建）。
+
+    目录已存在时不做任何操作；路径已存在但不是目录时抛 ``FileExistsError``。
+
+    :param dir_path: 目录路径
+    :raises ValueError: 路径为空
+    :raises FileExistsError: 路径存在但不是目录
+    :raises OSError: 目录创建失败
+    """
+    if not dir_path:
+        raise ValueError("目录路径不能为空")
+    try:
+        os.makedirs(dir_path, exist_ok=True)
+    except NotADirectoryError as exc:
+        raise OSError(f"无法创建目录（上级路径不是目录）: {dir_path}") from exc
+
+
 def ensure_file(file_path: str) -> None:
     """
     确保文件及其目录存在。如果目录不存在则创建，如果文件不存在则创建空文件。
@@ -112,10 +131,7 @@ def ensure_file(file_path: str) -> None:
     dir_path = os.path.dirname(normalized_path)
 
     if dir_path:
-        try:
-            os.makedirs(dir_path, exist_ok=True)
-        except (FileExistsError, NotADirectoryError) as exc:
-            raise OSError(f"无法创建目录（上级路径不是目录）: {dir_path}") from exc
+        ensure_dir(dir_path)
 
     if os.path.isdir(normalized_path):
         raise FileExistsError(f"路径已存在且为目录: {normalized_path}")

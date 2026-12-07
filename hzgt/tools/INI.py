@@ -2,239 +2,94 @@
 """INI 文件读写：嵌套字典与 ini 文本互相转换。
 
 - :func:`readini`：读取 ini 为嵌套字典，数字字符串自动转成 ``int`` / ``float``，
-  可选展开值里的 ``${VAR}`` / ``%VAR%`` 环境变量占位符；
-- :func:`saveini`：把嵌套字典写回 ini 文件，文件名缺少 ``.ini`` 后缀时自动补全。
+  可选展开值里的 ``${VAR}`` / ``%VAR%`` 环境变量占位符，可选保留注释；
+- :func:`saveini`：把嵌套字典写回 ini 文件，文件名缺少 ``.ini`` 后缀时自动补全，
+  收到 :class:`IniDict` 时会一并写回注释；
+- :class:`IniDict`：带 ``comments`` 的字典，用于注释的读取与写回。
 
-底层解析与序列化来自 ini-parser 2.0.1（MIT 许可），随本模块内联分发。
+底层解析与序列化来自 ini-parser 2.0.1（MIT 许可），内联在
+``hzgt/tools/__library/__ini_parser.py``。
 """
 
 import os
 
-# ===================================================== ini-parser =====================================================
-# 以下内容为 ini-parser 库[版本 2.0.1 / MIT许可] 的内容
-# The following is the content of the library called ini-parser [version 2.0.1 / MIT License].
-# 详细内容可见: https://pypi.org/project/ini-parser/
-# Details are available here: https://pypi.org/project/ini-parser/
-import json
-import re
+from ..core.fileop import ensure_file, ensure_suffix
+from .__library.__ini_parser import IniData, parse, stringify
 
-__version__ = '2.0.1'
+__all__ = ["IniDict", "readini", "saveini"]
+
+_COMMENT_PREFIXES = ("#", ";")
 
 
-class __ini_dict(dict):
+class IniDict(dict):
+    """带注释的 ini 数据。
+
+    与普通 ``dict`` 用法一致，额外提供 ``comments``：
+
+    - ``comments["键名"]``：该键（或子节）前面的注释行列表；
+    - ``comments[""]``：该层末尾的注释行。
+
+    :func:`readini` 在 ``keep_comments=True`` 时返回该类型；
+    :func:`saveini` 接收该类型时会自动把注释写回文件。
+    """
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._comments = {}
+        self.comments: dict[str, list[str]] = {}
 
 
-def _parse_value(value):
-    if isinstance(value, str):
-        if value.isdigit() or (value.startswith('-') and value[1:].isdigit()):
-            return int(value)
-        if re.match(r'^\d*\.\d+$', value):
-            return float(value)
-    return value
+def _comment_lines(value) -> list[str]:
+    """把注释整理成带前缀的多行列表。
+
+    支持单行字符串、多行字符串和字符串列表；每行缺少 ``#`` / ``;`` 前缀时
+    自动补 ``# ``，空行忽略。
+    """
+    items = value if isinstance(value, (list, tuple)) else [value]
+    lines: list[str] = []
+    for item in items:
+        for raw in str(item).splitlines():
+            line = raw.strip()
+            if not line:
+                continue
+            if not line.startswith(_COMMENT_PREFIXES):
+                line = "# " + line
+            lines.append(line)
+    return lines
 
 
-def __encode(obj, section=None, whitespace=True):
-    children = []
-    out = ''
-    separator = ' = ' if whitespace else '='
-    comments = dict(obj._comments) if isinstance(obj, __ini_dict) else {}
-
-    for i, (k, v) in enumerate(obj.items()):
-        if i in comments:
-            for comment in comments[i]:
-                out += comment + '\n'
-            del comments[i]
-
-        if isinstance(v, list):
-            if len(v) == 0:
-                out += safe(k) + separator + "'[]'" + '\n'
-            for item in v:
-                out += safe(k + '[]') + separator + safe(item) + '\n'
-        elif isinstance(v, dict):
-            children.append(k)
-        else:
-            out += safe(k) + separator + safe(v) + '\n'
-
-    for remaining_comments in comments.values():
-        for comment in remaining_comments:
-            out += comment + '\n'
-
-    if section:
-        out = '[' + safe(section) + ']' + '\n' + out
-
-    for k in children:
-        nk = '.'.join(_dot_split(k))
-        child_section = (section + '.' if section else '') + nk
-        child = __encode(obj[k], section=child_section, whitespace=whitespace)
-        if len(out) and len(child):
-            out += '\n'
-        out += child
-
-    return out
+def _to_inidict(raw: dict) -> IniDict:
+    """把解析器的位置式注释转换为按键名索引的 :class:`IniDict`。"""
+    node = IniDict()
+    positions = getattr(raw, "_comments", {})
+    keys = list(raw.keys())
+    for index, key in enumerate(keys):
+        value = raw[key]
+        node[key] = _to_inidict(value) if isinstance(value, dict) else value
+        if index in positions:
+            node.comments[key] = list(positions[index])
+    if len(keys) in positions:
+        node.comments[""] = list(positions[len(keys)])
+    return node
 
 
-def _dot_split(string):
-    return re.sub(r'\\\.', '\u0001', string).split('.')
-
-
-EMPTY_KEY_SENTINEL = object()
-
-
-def __decode(string, on_empty_key=EMPTY_KEY_SENTINEL, preserve_comments=False):
-    out = __ini_dict() if preserve_comments else {}
-    p = out
-    section = None
-    regex = re.compile(
-        r'^(\s*[;#])|^\[([^\]]*)\]$|^([^=]+)(=(.*))?$', re.IGNORECASE,
-    )
-    lines = re.split(r'[\r\n]+', string)
-
-    for line in lines:
-        if not line:
-            continue
-        match = regex.match(line)
-        if not match:
-            continue
-        if match[1]:
-            if preserve_comments:
-                p._comments[len(p)] = p._comments.get(len(p), [])
-                p._comments[len(p)].append(line)
-            continue
-        if match[2]:
-            section = unsafe(match[2])
-            p = out[section] = out.get(
-                section, __ini_dict() if preserve_comments else {},
-            )
-            continue
-        key = unsafe(match[3])
-        if match[4]:
-            if match[5].strip():
-                value = _parse_value(unsafe(match[5]))
-            elif on_empty_key is EMPTY_KEY_SENTINEL:
-                raise ValueError(key)
-            else:
-                value = on_empty_key
-        else:
-            value = True
-        if value in ('true', 'True'):
-            value = True
-        elif value in ('false', 'False'):
-            value = False
-        elif value in ('null', 'None'):
-            value = None
-
-        # Convert keys with '[]' suffix to an array
-        if len(key) > 2 and key[-2:] == '[]':
-            key = key[:-2]
-            if key not in p:
-                p[key] = []
-            elif not isinstance(p[key], list):
-                p[key] = [p[key]]
-
-        # safeguard against resetting a previously defined
-        # array by accidentally forgetting the brackets
-        if isinstance(p.get(key), list):
-            p[key].append(value)
-        else:
-            p[key] = value
-
-    # {a:{y:1},"a.b":{x:2}} --> {a:{y:1,b:{x:2}}}
-    # use a filter to return the keys that have to be deleted.
-    _out = __ini_dict(out) if preserve_comments else dict(out)
-    if preserve_comments:
-        _out._comments = out._comments
-    for k in _out.keys():
-        if (
-                not out[k] or
-                not isinstance(out[k], dict) or
-                isinstance(out[k], list)
-        ):
-            continue
-        # see if the parent section is also an object.
-        # if so, add it to that, and mark this one for deletion
-        parts = _dot_split(k)
-        parent = out
-        last_part = parts.pop()  # 最后一个键名（可能含转义的点）
-        last_key = re.sub(r'\\\.', '.', last_part)  # 还原转义后的点
-        for part in parts:
-            if part not in parent or not isinstance(parent[part], dict):
-                parent[part] = {}
-            parent = parent[part]
-        if parent == out and last_key == last_part:
-            continue
-        parent[last_key] = out[k]
-        del out[k]
-
-    return out
-
-
-def _is_quoted(val):
-    return (
-            (val[0] == '"' and val[-1] == '"') or
-            (val[0] == "'" and val[-1] == "'")
-    )
-
-
-def safe(val):
-    if (
-            not isinstance(val, str) or
-            re.match(r'[=\r\n]', val) or
-            re.match(r'^\[', val) or
-            (len(val) > 1 and _is_quoted(val)) or
-            val != val.strip()
-    ):
-        return json.dumps(val)
-
-    return val.replace(';', '\\;').replace('#', '\\#')
-
-
-def unsafe(val):
-    val = (val or '').strip()
-    if _is_quoted(val):
-        # remove the single quotes before calling JSON.parse
-        if val[0] == "'":
-            val = val[1:-1]
-        try:
-            val = json.loads(val)
-        except json.JSONDecodeError:
-            pass
-    else:
-        # walk the val to find the first not-escaped ; character
-        esc = False
-        unesc = ''
-        for i in range(len(val)):
-            c = val[i]
-            if esc:
-                if c in '\\;#':
-                    unesc += c
-                else:
-                    unesc += '\\' + c
-                esc = False
-            elif c in ';#':
-                break
-            elif c == '\\':
-                esc = True
-            else:
-                unesc += c
-        if esc:
-            unesc += '\\'
-        return unesc.strip()
-    return val
-
-
-__parse = __decode
-__stringify = __encode
-
-# 以上内容为 ini-parser 库[版本 2.0.1 / MIT许可] 的内容
-# The above is the content of the library called ini-parser [version 2.0.1 / MIT License].
-# ===================================================== ini-parser =====================================================
+def _from_inidict(data: dict) -> IniData:
+    """把 :class:`IniDict`（或普通 dict）转换为解析器的位置式注释结构。"""
+    node = IniData()
+    comments = getattr(data, "comments", {}) or {}
+    for index, (key, value) in enumerate(data.items()):
+        lines = _comment_lines(comments[key]) if comments.get(key) else []
+        if lines:
+            node._comments[index] = lines
+        node[key] = _from_inidict(value) if isinstance(value, dict) else value
+    if comments.get(""):
+        lines = _comment_lines(comments[""])
+        if lines:
+            node._comments[len(data)] = lines
+    return node
 
 
 def readini(inifile: str, encoding: str = "utf-8",
-            expand_env: bool = False) -> dict:
+            expand_env: bool = False, keep_comments: bool = True) -> dict:
     """
     读取 ini 文件并返回嵌套字典。
 
@@ -244,17 +99,26 @@ def readini(inifile: str, encoding: str = "utf-8",
     :param inifile: ini 文件路径
     :param encoding: 文件编码，默认 ``utf-8``
     :param expand_env: 是否展开值中的 ``${VAR}`` / ``%VAR%`` 环境变量占位符
-    :return: 与 ini 结构对应的嵌套字典
+    :param keep_comments: 是否保留注释。为 ``True`` 时返回 :class:`IniDict`，
+        注释保存在各层 ``comments`` 中，可直接交给 :func:`saveini` 写回；
+        为 ``False``（默认）时返回普通字典，注释被丢弃。
+    :return: 与 ini 结构对应的嵌套字典；``keep_comments=True`` 时为
+        :class:`IniDict`
     """
     with open(inifile, encoding=encoding) as fp:
-        data = __parse(fp.read())
+        text = fp.read()
+    data = parse(text, preserve_comments=True) if keep_comments else parse(text)
+    if keep_comments:
+        data = _to_inidict(data)
     return _expand_env(data) if expand_env else data
 
 
 def _expand_env(value):
-    """递归展开字符串中的 ``${VAR}`` / ``%VAR%`` 占位符。"""
+    """递归展开字符串中的 ``${VAR}`` / ``%VAR%`` 占位符（原地修改）。"""
     if isinstance(value, dict):
-        return {key: _expand_env(item) for key, item in value.items()}
+        for key, item in value.items():
+            value[key] = _expand_env(item)
+        return value
     if isinstance(value, str):
         return os.path.expandvars(value)
     return value
@@ -266,19 +130,24 @@ def saveini(savename: str, iniconfig: dict, section_prefix: str = "",
     把嵌套字典保存为 ini 文件。
 
     字典的嵌套结构会写成 ``[section]`` / ``[section.sub]`` 形式的节；
-    文件名没有 ``.ini`` 后缀时会自动追加。
+    文件名没有 ``.ini`` 后缀时会替换为 ``.ini``（``out`` / ``out.txt`` 都会
+    变成 ``out.ini``），父目录不存在时自动创建。若 ``iniconfig`` 是
+    :class:`IniDict`（或嵌套了 :class:`IniDict`），其 ``comments`` 会写到
+    对应键或子节前面。
+
+    注释内容缺少 ``#`` / ``;`` 前缀时会自动补 ``# ``；一个注释元素可以是
+    多行字符串，会按行写成多行注释。
 
     :param savename: 保存文件名，可不含 ``.ini`` 后缀
-    :param iniconfig: 待保存的嵌套字典
+    :param iniconfig: 待保存的嵌套字典；``IniDict`` 会保留注释
     :param section_prefix: 所有节名的统一前缀，默认为空
     :param bool_space: 等号两边是否加空格，默认 ``True``
     :param encoding: 文件编码，默认 ``utf-8``
     """
-    _, extension = os.path.splitext(savename)
-    if ".ini" != extension:
-        savename = savename + ".ini"
+    savename = ensure_suffix(os.fspath(savename), suffix=".ini")
+    ensure_file(savename)
 
-    with open(savename, "w+", encoding=encoding) as fp:
-        fp.write(__stringify(__ini_dict(iniconfig),
-                             section=section_prefix,
-                             whitespace=bool_space))
+    with open(savename, "w", encoding=encoding) as fp:
+        fp.write(stringify(_from_inidict(iniconfig),
+                           section=section_prefix,
+                           whitespace=bool_space))

@@ -1,17 +1,22 @@
 # 命令行：`cmdline`
 
-模块位置：`hzgt/cmdline.py`。发布名与入口点保持现状，安装后命令名为 `hzgt`：
+入口：`hzgt/cmdline.py`，只负责注册子命令、分发与异常处理。具体命令实现在
+`hzgt/_cli/*_cmd.py`，公共辅助在 `hzgt/_cli/base.py`。发布名与入口点保持现状，
+安装后命令名为 `hzgt`：
 
 ```bash
 hzgt --help
 hzgt -v
 ```
 
-> `cmdline.py` 位于包根目录而不是 `core/`，因为它编排的是 `tools` 侧能力（FTP、文件服务）
-> 与 `core.ipss`，属于统一入口而不是基础工具；文档放在 core 分组仅为了与“基础入口”一起查阅。
+> 入口文件保留在包根目录，是因为 `setup.py` 的 console_scripts 指向
+> `hzgt.cmdline:main`；它编排的是 `tools` 侧能力（FTP、文件服务）与 `core.ipss`，
+> 属于统一入口而不是基础工具。
 >
-> 文件内只保留命令定义与入口编排；IP 结果格式化、click 换行补丁、纯文本表格渲染等
-> 辅助实现已集中到内部模块 `hzgt/_cli/formatting.py`，不属于对外公开 API。
+> 具体的 `ftps` / `fs` / `docs` / `ips` / `demos` / `install` / `upgrade` /
+> `set/get/reset` / `status/doctor/logs/clean` 分别位于 `hzgt/_cli/` 下的命令模块；
+> IP 结果格式化、click 换行补丁、纯文本表格渲染等辅助实现仍在
+> `hzgt/_cli/formatting.py`，均不属于对外公开 API。
 
 ## 输出方式
 
@@ -47,6 +52,7 @@ hzgt -v
 ```
 
 - 行首提示符为 `-->>`，直接输入命令名即可，无需再写 `hzgt` 前缀。
+- `↑` / `↓` 浏览本次会话输入过的命令；历史只保留在当前子环境，退出后清空。
 - 进入子环境时会输出完整的命令帮助；输入 `hzgt`、`help`、`h`、`/h` 或 `-h` 都会再次显示。
 - `help fs` / `h fs` 查看单条命令的完整参数说明。
 - `exit` / `quit` / `q` / `/q` / `/e` / 空提示符下的 `Ctrl+C` 退出，
@@ -76,13 +82,13 @@ size = f=3           # 大小黄色
 
 | 命令 | 作用 |
 |---|---|
-| `hzgt ftps` | 启动 FTP 服务端 |
+| `hzgt ftps` | FTP 服务：显示帮助 / `-au` 添加用户 / `start` 启动 |
 | `hzgt fs` | 启动文件服务器 |
 | `hzgt docs` | 启动本地文档服务器 |
 | `hzgt ips` | 输出本机网络接口地址 |
 | `hzgt demos` / `hzgt demo` | 运行示例程序（支持编号，如 `hzgt demo 1`） |
-| `hzgt install` | 把可选依赖安装到当前 Python 环境（默认清华镜像） |
-| `hzgt upgrade` | 检查并升级 hzgt 自身 |
+| `hzgt install` | 把可选依赖安装到当前 Python 环境（包索引按 `pip.url_num` 选择，默认清华源） |
+| `hzgt upgrade` | 检测当前源与 PyPI 后，确认升级 hzgt 自身 |
 | `hzgt set` / `get` / `reset` | 修改、读取、重置用户配置 |
 | `hzgt status` | 查看版本、环境、配置与可选依赖 |
 | `hzgt doctor` | 检查运行环境是否正常 |
@@ -100,34 +106,36 @@ size = f=3           # 大小黄色
 
 ```bash
 hzgt ftps [DIRECTORY] [-r RES] [-p PORT] [-pe PERM] [-u USER] [-pw PASSWORD]
-          [-rl READ_LIMIT] [-wl WRITE_LIMIT]
+          [-rl READ_LIMIT] [-wl WRITE_LIMIT] [-s/--start] [-au/--add-user]
 ```
 
 | 参数/选项 | 默认 | 说明 |
 |---|---|---|
-| `DIRECTORY` | 当前目录 | FTP 主目录 |
+| `DIRECTORY` | 当前目录 | 无已保存用户时使用的 FTP 主目录 |
 | `-r/--res` | 本机局域网 IPv4 | 监听地址 |
 | `-p/--port` | `5001` | 监听端口 |
-| `-pe/--perm` | `elradfmwMT` | 权限串 |
-| `-u/--user` | 当前用户名 | 登录用户 |
-| `-pw/--password` | 当前用户名 | 登录密码 |
+| `-pe/--perm` | `elradfmwMT` | 默认用户权限串 |
+| `-u/--user` | 当前用户名 | 默认用户名（仅在无已保存用户时使用） |
+| `-pw/--password` | 当前用户名 | 默认密码（仅在无已保存用户时使用） |
 | `-rl/--read-limit` | `20` | 读取限速（MB/s） |
 | `-wl/--write-limit` | `20` | 写入限速（MB/s） |
-| `-au/--add-user` | 关闭 | 交互式追加用户（目录/用户名/密码/权限） |
+| `-s/--start` | 关闭 | 使用已保存用户启动 FTP 服务 |
+| `-au/--add-user` | 关闭 | 交互式添加一个用户并保存，不启动 |
 
 权限位：`e` 切目录、`l` 列表、`r` 下载、`a` 追加、`d` 删除、`f` 重命名、`m` 建目录、
 `w` 上传、`M` 改权限、`T` 改修改时间。
 
 ```bash
-hzgt ftps ./share -p 2121 -u demo -pw demo
-hzgt ftps ./share -au          # 按提示逐步添加额外用户
+hzgt ftps                      # 显示帮助
+hzgt ftps -au                  # 添加一个用户并保存，不启动
+hzgt ftps start                # 使用已保存用户启动（等价于 -s/--start）
+hzgt ftps -s ./share -p 2121   # 无已保存用户时，用指定目录启动
 ```
 
-启动后画布固定显示监听地址、可用地址、FTP 常用命令（`open <地址> <端口>`、
-`user <用户名> <密码>`、`ls`、`get`、`put`、`bye`）、用户列表、运行时间与限速，
-命令可直接复制到 FTP 客户端。
-`-au/--add-user` 会逐步询问目录、用户名、密码与权限；权限字符输错时保留原输入，
-标红无效字符后让用户直接修改。
+用户保存在 `~/.hzgt/ftps.json`，密码为明文，仅建议在内网使用。`-au` 每次只添加
+一个用户，用户名不能与已有用户重复；添加完成后必须再执行 `hzgt ftps start`
+（或 `-s/--start`）才会启动。启动后画布显示监听地址、FTP 常用命令（`open <地址> <端口>`、
+`user <用户名> <密码>`、`ls`、`get`、`put`、`bye`）、用户列表、运行时间与限速。
 
 ## `hzgt fs`
 
@@ -223,7 +231,7 @@ hzgt install [EXTRA] [PIP_ARGS]... [-n/--dry-run]
 把可选依赖安装到**当前解释器**（执行 `sys.executable -m pip install ...`），
 依赖定义与 `setup.py` 共用 `hzgt/__version/_extras.py`。
 
-默认包索引按 `命令行 -i > HZGT_INDEX_URL > 配置 pip.url > 清华源` 的顺序解析；
+默认包索引按 `命令行 -i > HZGT_INDEX_URL > 配置 pip.url_num（1-6） > 清华源` 的顺序解析；
 `EXTRA` 之外的参数原样传给 `pip install`。如果自己传了 `-i` / `--index-url`，
 就不再追加默认镜像。
 
@@ -246,25 +254,44 @@ hzgt install mysql -i https://pypi.org/simple   # 覆盖默认镜像
 ## `hzgt upgrade`
 
 ```bash
-hzgt upgrade [-c/--check] [-dr/--dry-run] [-i INDEX_URL] [--pre/--no-pre]
+hzgt upgrade [-c/--check] [-dr/--dry-run] [-i INDEX_URL] [--pre/--no-pre] [-y/--yes]
 ```
 
-查询 PyPI 上的最新版本并展示，然后直接执行 `pip install -U hzgt`。
+先检测**当前选择的源**，再检测 **PyPI 官方源**，取两者中的最高版本：
+
+- 发现新版本时先询问是否更新，确认后才执行 `pip install -U hzgt`；
+- `-y/--yes` 跳过确认，直接升级；
+- 非交互环境（管道、CI）没有 `-y` 时会拒绝直接升级。
 
 | 选项 | 说明 |
 |---|---|
 | `-c/--check` | 只检查是否有新版本，不安装 |
 | `-dr/--dry-run` | 只打印将执行的 pip 命令 |
-| `-i/--index-url` | 覆盖包索引（默认读取 `pip.url`） |
+| `-i/--index-url` | 覆盖主包索引（默认读取 `pip.url_num`） |
 | `--pre/--no-pre` | 是否允许预发布版本（默认读取 `upgrade.pre`） |
+| `-y/--yes` | 跳过升级确认 |
 
 ```bash
-hzgt upgrade
-hzgt upgrade -c
-hzgt upgrade -dr
+hzgt upgrade          # 检测两个源，确认后升级
+hzgt upgrade -y       # 不询问，直接升级
+hzgt upgrade -c       # 只看是否有新版本
+hzgt upgrade -dr      # 只看将执行的命令
 ```
 
-源码方式运行时（没有 pip 安装记录）会给出提示，升级仍会执行。
+升级时优先使用检测到最高版本的源；两个源版本相同时使用当前选择的源。
+
+每次升级都会把 pip 的完整输出写入 `~/.hzgt/logs/upgrade/upgrade.log`：
+
+- 直接升级时，成功提示版本变化（如 `2026.12.5 → 2026.12.6`）和日志位置；
+  失败时补打最后 20 行 pip 输出（TTY 画布退出后仍可见），并提示常见原因、
+  重试方式与换源方式。
+- Windows 下通过 `hzgt.exe` 运行时，`pip` 无法替换正在占用的 `hzgt.exe`。
+  此时会启动独立后台进程，等当前 hzgt 退出后再执行升级：
+  - 子环境内执行 `hzgt upgrade` 后，需要退出 hzgt，升级才会真正开始；
+  - 结果写入同一日志，并在下次启动 hzgt 时提示成功或失败；
+  - 后台命令等价于 `python -m pip install -U hzgt -i <当前源>`。
+
+源码方式运行时（没有 pip 安装记录）会给出提示，确认后仍会尝试升级。
 
 ## `hzgt set` / `get` / `reset`
 
@@ -272,20 +299,40 @@ hzgt upgrade -dr
 
 | 键 | 默认 | 说明 |
 |---|---|---|
-| `pip.url` | 清华源 | `install` / `upgrade` 使用的包索引 |
+| `pip.url_num` | `1` | `install` / `upgrade` 使用的包索引序号（1=清华源，6=PyPI 官方） |
 | `cli.max_logs` | `8` | 画布日志面板保留的日志行数 |
 | `logs.lines` | `20` | `hzgt logs <组件>` 未指定 `-n` 时默认显示的行数 |
 | `upgrade.pre` | `false` | 升级时是否允许预发布版本 |
 
-`config.ini` 由 `saveini` 写入后会自动补回详细注释，说明每个键的作用与默认值。
+包索引按序号选择，不需要记地址：
+
+| 序号 | 源 | 地址 |
+|---|---|---|
+| 1 | 清华源（默认） | `https://pypi.tuna.tsinghua.edu.cn/simple` |
+| 2 | 阿里云 | `https://mirrors.aliyun.com/pypi/simple` |
+| 3 | 中科大 | `https://pypi.mirrors.ustc.edu.cn/simple` |
+| 4 | 腾讯云 | `https://mirrors.cloud.tencent.com/pypi/simple` |
+| 5 | 华为云 | `https://repo.huaweicloud.com/repository/pypi/simple` |
+| 6 | PyPI 官方（原生） | `https://pypi.org/simple` |
+
+`config.ini` 由 `saveini` 写入后会自动补回详细注释：`pip.url_num` 上方会列出
+全部序号、当前选择、默认源（清华）与原生源（PyPI）。
+
+说明：
+
+- `get` 的键说明来自代码里的 `KEYS`，不读取 `config.ini` 中的注释；
+- `set` / `reset` 保存时会重新生成标准注释，手工添加的注释不会保留；
+- 需要在读写 INI 时保留注释，使用
+  `readini(path, keep_comments=True)` 得到 `IniDict`，再交给 `saveini`。
 
 ```bash
 hzgt get                                   # 列出全部配置
-hzgt get pip.url                           # 读取单个配置
-hzgt set pip.url https://pypi.org/simple   # 设置默认源
+hzgt get pip.url_num                       # 当前序号、对应源、默认源、原生源与全部候选
+hzgt set pip.url_num                       # 列出候选源，按提示输入序号
+hzgt set pip.url_num 2                     # 直接选择 2 号源（阿里云）
 hzgt set cli.max_logs 12
 hzgt set upgrade.pre true
-hzgt reset pip.url                         # 恢复单个默认值（会确认）
+hzgt reset pip.url_num                     # 恢复默认包索引（1=清华源，会确认）
 hzgt reset                                 # 恢复全部默认值（会确认，删除配置文件）
 hzgt reset -y                              # 跳过确认
 ```
