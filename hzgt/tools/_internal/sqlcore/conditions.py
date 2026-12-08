@@ -32,8 +32,6 @@ def build_operator_clause(column: str, operator: str, value: Any,
     Raises:
         ValueError: ``BETWEEN`` 值不是二元组，或 ``IN`` 值不是列表/元组。
     """
-    params: List[Any] = []
-
     if operator in ("BETWEEN", "NOT BETWEEN"):
         if not isinstance(value, (list, tuple)) or len(value) != 2:
             raise ValueError(f"{operator} 需要两个值的列表")

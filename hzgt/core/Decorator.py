@@ -49,16 +49,18 @@ def vargs(valid_params: dict):
     位置参数按函数签名中的参数名匹配；关键字参数按名称直接匹配。
     不在 ``valid_params`` 中的参数不做校验。
 
-    >>> from hzgt import vargs
-    >>>
-    >>> @vargs({'mode': {'read', 'write', 'append'},
-    ...         'type': {'text', 'binary'}, 'u': [1, 2, 3]})
-    >>> def process_data(mode, type, u="1"):
-    ...     print(f"Processing data in {mode} mode and {type} type, {u}")
-    ...
-    >>> process_data(mode="read", type="text", u="2")  # 正常执行
-    >>> process_data(mode='read', type='text')        # 正常执行
-    >>> # process_data(mode='delete', type='binary') # 抛出 ValueError
+    ```
+    from hzgt import vargs
+
+    @ vargs({'mode': {'read', 'write', 'append'},
+            'type': {'text', 'binary'}, 'u': [1, 2, 3]})
+    def process_data(mode, type, u="1"):
+        print(f"Processing data in {mode} mode and {type} type, {u}")
+
+    process_data(mode="read", type="text", u="2")  # 正常执行
+    process_data(mode='read', type='text')        # 正常执行
+    # process_data(mode='delete', type='binary') # 抛出 ValueError
+    ```
 
     :param valid_params: 字典，键为参数名，值为该参数允许的取值集合 / 列表
     :raises ValueError: 实参不在对应的有效值集合中

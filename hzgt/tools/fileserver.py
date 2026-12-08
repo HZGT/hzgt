@@ -24,7 +24,7 @@ from socketserver import ThreadingTCPServer, ThreadingMixIn
 
 from ..core.fileop import ensure_dir
 from .ini import readini
-from ._internal.fileserver_assets import (
+from ._internal import (
     _ul_li_css,
     _ul_li_js,
     _list2ul_li,
@@ -38,11 +38,14 @@ _LOGGER = None
 
 
 def _get_logger():
-    """延迟创建文件服务器日志器（避免 import 时就创建日志文件）。"""
+    """延迟创建文件服务器日志器（避免 import 时就创建日志文件）。
+
+    日志统一写入 ``~/.hzgt/logs/fs/fs.log``，与 ``hzgt fs`` 共用同一个组件名。
+    """
     global _LOGGER
     if _LOGGER is None:
-        log_dir = os.path.join(os.path.expanduser("~"), ".hzgt", "logs", "fileserver")
-        _LOGGER = set_log("hzgt.fileserver", fpath=log_dir, fname="fileserver.log")
+        log_dir = os.path.join(os.path.expanduser("~"), ".hzgt", "logs", "fs")
+        _LOGGER = set_log("hzgt.fs", fpath=log_dir, fname="fs.log")
     return _LOGGER
 
 
@@ -84,7 +87,7 @@ class _EnhancedHTTPRequestHandler(SimpleHTTPRequestHandler):
         except ConnectionError:
             # 客户端提前断开连接，直接忽略，不打印任何错误
             self.close_connection = True
-        except Exception as e:
+        except Exception:
             # 其他未预期的错误记录日志，并关闭当前连接
             self.log_error("Request handling error: %s", traceback.format_exc())
             self.close_connection = True
@@ -244,7 +247,7 @@ class _EnhancedHTTPRequestHandler(SimpleHTTPRequestHandler):
                                  self.date_time_string(int(fs.st_mtime)))
                 self.end_headers()
                 return f
-            except OSError as e:
+            except OSError:
                 self.send_error(404, "File not found")
             except Exception as e:
                 self.send_error(500, str(e))
@@ -363,8 +366,8 @@ class _EnhancedHTTPRequestHandler(SimpleHTTPRequestHandler):
         r.append(_ul_li_css(ico_base64))
         r.append('</style>')
 
-        r.append(f'</head>')
-        r.append(f'<body>\n')
+        r.append('</head>')
+        r.append('<body>\n')
 
         r.append(title)  # 标题
         r.append('<hr>\n<ul class="custom-list">')

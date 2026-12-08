@@ -1,5 +1,7 @@
 # 系统：`is_admin` / `run_cmd`
 
+`is_admin` 判断当前进程是否有管理员 / root 权限；`run_cmd` 逐行执行系统命令并返回输出。
+
 导入：
 
 ```python

@@ -519,10 +519,10 @@ class MySQLQueryBuilder(QueryBuilder):
 
         # 处理分页
         if limit is not None:
-            sql += f" LIMIT %s"
+            sql += " LIMIT %s"
             params.append(int(limit))
             if offset is not None:
-                sql += f" OFFSET %s"
+                sql += " OFFSET %s"
                 params.append(int(offset))
         return sql, params
 
@@ -613,7 +613,7 @@ class MySQLQueryBuilder(QueryBuilder):
         # 处理LIMIT
         limit = kwargs.get("limit")
         if limit is not None:
-            sql += f" LIMIT %s"
+            sql += " LIMIT %s"
             params.append(int(limit))
 
         return sql, params
@@ -639,7 +639,7 @@ class MySQLQueryBuilder(QueryBuilder):
         # 处理LIMIT
         limit = kwargs.get("limit")
         if limit is not None:
-            sql += f" LIMIT %s"
+            sql += " LIMIT %s"
             params.append(int(limit))
 
         return sql, params
@@ -783,10 +783,10 @@ class MySQLQueryBuilder(QueryBuilder):
 
         # 处理分页
         if limit is not None:
-            sql += f" LIMIT %s"
+            sql += " LIMIT %s"
             params.append(int(limit))
             if offset is not None:
-                sql += f" OFFSET %s"
+                sql += " OFFSET %s"
                 params.append(int(offset))
 
         return sql, params

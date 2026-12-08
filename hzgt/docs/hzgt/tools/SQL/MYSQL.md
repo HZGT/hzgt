@@ -1,5 +1,7 @@
 # Mysqlop（MySQL）
 
+封装 MySQL 连接、查询与常用表操作，支持字典 / JSON 式配置。
+
 `from hzgt.tools import Mysqlop`
 
 封装 pymysql 的连接池、重试、事务、SQL 构建、历史记录与库表管理。**优先使用字典/JSON 入口**；也可以直接调用底层方法。
@@ -23,7 +25,7 @@ Mysqlop(host, port, user, passwd, database=None, charset="utf8mb4", logger=None,
 | `user` / `passwd` | str | — | 账号密码 |
 | `database` | str \| None | `None` | 初始库；之后可用 `select_db()` |
 | `charset` | str | `"utf8mb4"` | 连接字符集 |
-| `logger` | Logger \| None | `None` | 不传则内部 `set_log("hzgt.mysql", logs/mysql)` |
+| `logger` | Logger \| None | `None` | 不传时写入默认日志 `logs/mysql` |
 | `autoreconnect` | bool | `True` | 连接类错误自动重连 1 次 |
 | `reconnect_retries` | int | `3` | `connect()` 的重试次数 |
 | `pool_size` | int | `5` | 最大存活连接数（空闲 + 使用中） |
@@ -346,22 +348,4 @@ total = sum(db.shard_query("t_log", "id", shard_size=5000, process_func=handle))
 - 流式查询默认不改写 SQL；需要 `SQL_NO_CACHE` 时传 `use_query_cache=False`。
 - `get_table_index` 返回 `SHOW INDEX` 字段（`Column_name` / `Key_name`）。
 
----
 
-## 7. 内部结构
-
-对外入口为 `Mysqlop`，构造参数、公开方法签名、返回值与异常行为保持一致；
-`from_dict / from_json / open / apply` 与直接调用底层方法并存。
-
-内部实现按职责拆分：
-
-| 协作者 | 职责 |
-|---|---|
-| `MySQLState` | 连接、当前库/表、事务标记的共享状态 |
-| `MySQLHistoryManager` | 历史记录写入、统计、导入导出 |
-| `MySQLConnectionManager` | 取还连接、重试、提交/回滚、`transaction()` |
-| `MySQLExecutor` | 单条/批量/流式 SQL 执行、自动提交 |
-| `MySQLMeta` | 元数据查询、建删库表、权限与改密 |
-| `MySQLDataAccess` | 增删改查、upsert、分页/分片/连接/批量 |
-
-这些类属于实现细节，不建议外部直接依赖；日常使用继续面向 `Mysqlop` 即可。

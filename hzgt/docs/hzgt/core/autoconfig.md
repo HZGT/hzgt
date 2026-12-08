@@ -1,5 +1,8 @@
 # 配置：`AutoConfig` / `ConditionalDefault`
 
+用类型注解声明配置项，从环境变量和 `.env` 读取并自动转换类型；
+`ConditionalDefault` 提供按条件生效的默认值。
+
 导入：
 
 ```python

@@ -1,5 +1,7 @@
 # INI：`readini` / `saveini` / `IniDict`
 
+读写 INI 文件并转换为嵌套字典，可选展开环境变量、保留注释。
+
 > 配置读取的推荐路径是 `.env` + [`AutoConfig`](../core/autoconfig.md)；
 > 本页的 INI 读写能力仍然保留，适合已有 INI 文件的场景。
 

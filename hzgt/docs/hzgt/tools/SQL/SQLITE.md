@@ -1,10 +1,12 @@
 # SQLiteop（SQLite）
 
+封装 SQLite 连接、查询与常用表操作，适合本地轻量数据存储。
+
 `from hzgt.tools import SQLiteop`
 
 SQLite 的字典 / JSON 封装：建表、增删改查、upsert、分页、事务、批量、CSV、备份与 SQL 历史。
 
-`SQLiteop` 仍是唯一对外入口；内部按「状态 / 历史 / 连接与事务 / 执行 / 元数据与库表 / 数据操作 / 维护」拆到了内部运行时模块，构造参数和公开方法签名保持不变（见第 7 节）。
+`SQLiteop` 是唯一需要使用的类，下面按连接、执行、表管理与维护等场景介绍常用方法。
 
 ---
 
@@ -15,7 +17,7 @@ SQLite 的字典 / JSON 封装：建表、增删改查、upsert、分页、事�
 | 参数 | 类型 | 默认 | 说明 |
 |---|---|---|---|
 | `db_name` | str | — | 数据库文件路径，可为 `":memory:"` |
-| `logger` | Logger \| None | `None` | 不传则内部 `set_log("hzgt.sqlite", logs/sqlite)` |
+| `logger` | Logger \| None | `None` | 不传时写入默认日志 `logs/sqlite` |
 
 构造不会建表；文件不存在时会在首次写入时自动创建。
 构造参数没有变化，因此历史记录没有构造参数：默认开启（最多 100 条，仅内存），可通过 `db.enable_history = False` 关闭。
@@ -310,20 +312,4 @@ db.enable_history = False          # 关闭后续记录
 - CSV 统一使用 UTF-8；GBK 文件需先转码。
 - `JoinType` 统一为 `hzgt.tools.JoinType`，`JoinType.FULL.value == "FULL JOIN"`。
 
----
 
-## 7. 内部结构
-
-`SQLiteop` 组合内部协作者，自身负责对外转发：
-
-| 协作者 | 职责 |
-|---|---|
-| `SQLiteState` | 持久连接、当前表、事务层数的共享状态 |
-| `SQLiteHistoryManager` | 历史记录写入、统计、导入导出 |
-| `SQLiteConnectionManager` | 持久连接、短连接获取、嵌套事务、`transaction()` |
-| `SQLiteExecutor` | 单条 / 批量 / 查询执行、自动提交与历史 |
-| `SQLiteMeta` | 表名 / 列查询、建删表、加列迁移 |
-| `SQLiteDataAccess` | 增删改查、upsert、分页、批量、连接查询 |
-| `SQLiteMaintenance` | WAL、CSV、SQL 脚本、备份 |
-
-这些类属于实现细节，不建议外部直接依赖；日常使用继续面向 `SQLiteop`。

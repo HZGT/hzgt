@@ -15,6 +15,7 @@ from pathlib import Path
 
 import click
 
+from .base import ExitSubshell
 from .console import console
 from .traceback import format_exception
 
@@ -183,6 +184,8 @@ def _run_command(group: click.Group, argv: list[str]) -> None:
         code = exc.code
         if code not in (0, None):
             console.error(f"命令退出码: {code}")
+    except ExitSubshell:
+        raise
     except BaseException as exc:
         console.write(format_exception(exc, project_roots=[_PROJECT_ROOT]), err=True)
 
@@ -240,4 +243,8 @@ def run_repl(group: click.Group, version: str) -> None:
             _show_repl_help(group)
             continue
 
-        _run_command(group, argv)
+        try:
+            _run_command(group, argv)
+        except ExitSubshell:
+            console.success("已退出 HZGT 子环境。")
+            break

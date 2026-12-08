@@ -1,5 +1,7 @@
 # SQLHistoryRecord 和 SQLHistory 类
 
+记录并管理 SQL 执行历史，支持添加、查询、统计与导出。
+
 ## 功能说明
 SQLHistoryRecord 是一个数据类，用于存储 SQL 执行历史记录的详细信息。SQLHistory 是一个管理 SQL 历史记录的类，支持添加、查询、统计和导出历史记录等功能。
 

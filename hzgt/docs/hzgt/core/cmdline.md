@@ -1,7 +1,8 @@
-# 命令行：`cmdline`
+# 命令行：`hzgt`
 
-入口：`hzgt/cmdline.py`，只负责注册子命令、分发与异常处理。具体命令实现在
-`hzgt/_cli/*_cmd.py`，公共辅助在 `hzgt/_cli/base.py`。发布名与入口点保持现状，
+`hzgt` 是统一命令行入口，用于启动 FTPS / HTTP 文件服务、预览文档、查看本机 IP、
+运行示例、安装可选依赖、升级自身，以及查看和修改配置与日志。
+
 安装后命令名为 `hzgt`：
 
 ```bash
@@ -9,37 +10,16 @@ hzgt --help
 hzgt -v
 ```
 
-> 入口文件保留在包根目录，是因为 `setup.py` 的 console_scripts 指向
-> `hzgt.cmdline:main`；它编排的是 `tools` 侧能力（FTP、文件服务）与 `core.ipss`，
-> 属于统一入口而不是基础工具。
->
-> 具体的 `ftps` / `fs` / `docs` / `ips` / `demos` / `install` / `upgrade` /
-> `set/get/reset` / `status/doctor/logs/clean` 分别位于 `hzgt/_cli/` 下的命令模块；
-> IP 结果格式化、click 换行补丁、纯文本表格渲染等辅助实现仍在
-> `hzgt/_cli/formatting.py`，均不属于对外公开 API。
+直接运行 `hzgt` 会进入交互式子环境，可省略 `hzgt` 前缀；详见下文。
 
-## 输出方式
+## 显示方式
 
-所有命令统一走 `hzgt/_cli` 的输出层，不再使用 click 的默认 echo：
-
-| 模块 | 作用 |
-|---|---|
-| `_cli/console.py` | 行式 Console：面板、表格、帮助、颜色与 TTY 降级 |
-| `_cli/live.py` | 长驻命令的画布日志面板，只保留最近几条日志 |
-| `_cli/help.py` | 把 click 帮助文本渲染成 Console 面板 |
-| `_cli/traceback.py` | 过滤第三方堆栈，只保留项目/hzgt 相关帧 |
-
-- **TTY**：帮助、表格、启动信息使用带颜色和边框的面板；`fs` / `ftps` / `docs` / `install`
-  使用备用屏幕画布，状态区、可用网址、统计区和日志区固定布局，日志区滚动显示最近若干条。
-- **画布刷新**：先构造完整帧再按行 diff，只重写内容变化的行；仅终端尺寸变化时整屏重绘，
-  因此长时间运行不会闪烁。
-- **服务统计**：`fs` / `docs` 统计区实时显示请求数、上传数与运行时长；可用网址来自
-  `get_server_urls`，固定展示在统计区上方。
-- **非 TTY**（管道、IDE、CI）：自动去掉 ANSI 和光标控制，按纯文本逐行输出。
-- `Ctrl+C` 退出时恢复光标和原屏幕。
-- 未捕获异常由 `hzgt.cmdline:main` 统一渲染，第三方库堆栈折叠为省略提示。
-
-入口点：`hzgt=hzgt.cmdline:main`。
+- 交互终端下，帮助、表格与启动信息使用带颜色和边框的面板；
+  `fs` / `ftps` / `docs` / `install` 使用固定画布，日志滚动显示最近若干条，
+  长时间运行不闪烁。
+- 服务类命令会显示可用网址；`fs` / `docs` 还会实时显示请求数、上传数与运行时长。
+- 非交互环境（管道、IDE、CI）自动改为纯文本逐行输出，不显示颜色和光标控制。
+- 按 `Ctrl+C` 退出时恢复光标和原屏幕；未捕获异常会显示简化后的错误信息。
 
 ## 交互式子环境
 
@@ -64,7 +44,7 @@ hzgt -v
 
 ## 配色
 
-所有命令行颜色集中在 `hzgt/_cli/theme.ini`（随包安装的内部配置），值为
+命令行颜色可以在随包安装的 `theme.ini` 中调整，值为
 `hzgt.core.strop.restrop` 的 `m/f/b` 参数，例如：
 
 ```ini
@@ -88,11 +68,12 @@ size = f=3           # 大小黄色
 | `hzgt ips` | 输出本机网络接口地址 |
 | `hzgt demos` / `hzgt demo` | 运行示例程序（支持编号，如 `hzgt demo 1`） |
 | `hzgt install` | 把可选依赖安装到当前 Python 环境（包索引按 `pip.url_num` 选择，默认清华源） |
+| `hzgt del` | 卸载 `hzgt install` 安装的可选依赖 |
 | `hzgt upgrade` | 检测当前源与 PyPI 后，确认升级 hzgt 自身 |
 | `hzgt set` / `get` / `reset` | 修改、读取、重置用户配置 |
 | `hzgt status` | 查看版本、环境、配置与可选依赖 |
 | `hzgt doctor` | 检查运行环境是否正常 |
-| `hzgt logs` | 查看 `~/.hzgt/logs` 下的日志（可按 fs / docs / ftps 过滤） |
+| `hzgt logs` | 查看 `~/.hzgt/logs` 下的日志（可按 fs / docs / ftps / fileserver / upgrade 过滤） |
 | `hzgt clean` | 清理日志与缓存 |
 
 全局选项：
@@ -225,15 +206,21 @@ hzgt demos terminal --diagnose   # 只看终端环境诊断
 ## `hzgt install`
 
 ```bash
-hzgt install [EXTRA] [PIP_ARGS]... [-n/--dry-run]
+hzgt install [EXTRA] [PIP_ARGS]... [-n/--dry-run] [-fr/--force_reinstall]
 ```
 
-把可选依赖安装到**当前解释器**（执行 `sys.executable -m pip install ...`），
-依赖定义与 `setup.py` 共用 `hzgt/__version/_extras.py`。
+把可选依赖安装到**当前解释器**（执行 `sys.executable -m pip install ...`）。
 
 默认包索引按 `命令行 -i > HZGT_INDEX_URL > 配置 pip.url_num（1-6） > 清华源` 的顺序解析；
 `EXTRA` 之外的参数原样传给 `pip install`。如果自己传了 `-i` / `--index-url`，
 就不再追加默认镜像。
+
+如果该 `EXTRA` 的依赖已经安装且可用，命令不会重复执行 pip，而是提示：
+
+```text
+[ok] mysql 依赖已安装，可直接使用。
+如需强制重新安装，请加 -fr/--force_reinstall。
+```
 
 | EXTRA | 内容 |
 |---|---|
@@ -247,8 +234,23 @@ hzgt install [EXTRA] [PIP_ARGS]... [-n/--dry-run]
 ```bash
 hzgt install mysql
 hzgt install all --dry-run              # 只查看会执行的命令
+hzgt install mysql -fr                  # 已安装时强制重新安装
 hzgt install mysql -U --no-cache-dir    # 额外参数透传给 pip
 hzgt install mysql -i https://pypi.org/simple   # 覆盖默认镜像
+```
+
+## `hzgt del`
+
+```bash
+hzgt del EXTRA [-n/--dry-run]
+```
+
+卸载 `hzgt install EXTRA` 安装的依赖，只卸载该 EXTRA 对应的分发包，不卸载 hzgt 本身。
+
+```bash
+hzgt del mysql          # 卸载 PyMySQL + cryptography
+hzgt del all            # 卸载全部可选依赖
+hzgt del mqtt -n        # 只查看会执行的卸载命令
 ```
 
 ## `hzgt upgrade`
@@ -285,11 +287,22 @@ hzgt upgrade -dr      # 只看将执行的命令
 - 直接升级时，成功提示版本变化（如 `2026.12.5 → 2026.12.6`）和日志位置；
   失败时补打最后 20 行 pip 输出（TTY 画布退出后仍可见），并提示常见原因、
   重试方式与换源方式。
-- Windows 下通过 `hzgt.exe` 运行时，`pip` 无法替换正在占用的 `hzgt.exe`。
-  此时会启动独立后台进程，等当前 hzgt 退出后再执行升级：
-  - 子环境内执行 `hzgt upgrade` 后，需要退出 hzgt，升级才会真正开始；
-  - 结果写入同一日志，并在下次启动 hzgt 时提示成功或失败；
-  - 后台命令等价于 `python -m pip install -U hzgt -i <当前源>`。
+- Windows 下通过 `hzgt.exe` 运行时，`pip` 无法替换正在占用的 `hzgt.exe`，
+  所以升级分成“先下载、结束其他会话、再退出、后安装”四步：
+  1. 确认后先在前台执行 `pip download`，把 wheel 下载到
+     `~/.hzgt/logs/upgrade/downloads/`；TTY 下直接显示 pip 的下载进度条，
+     下载失败会取消升级，当前版本不变；
+  2. 下载成功后结束其他正在运行的 hzgt 进程（当前会话除外），优先完成本次更新；
+  3. 提示并自动退出 hzgt 子环境；
+  4. 独立后台进程（`python.exe` + `CREATE_NO_WINDOW`，不能用 `pythonw.exe`，
+     否则 pip 会把 `hzgt.exe` 改写成无窗口启动）等当前进程退出后，
+     用 `pip install --no-index <已下载 wheel>` 本地安装。
+  - 安装通常几秒内完成，再次进入 hzgt 即为新版本；
+  - 如果进入时安装尚未完成，会提示“后台正在安装新版本”；
+  - 结果写入同一日志，并在下次启动 hzgt 时提示成功或失败。
+
+升级成功（或 Windows 下已安排后台安装）后会自动退出 hzgt 子环境，避免后台
+进程一直等待当前进程退出。
 
 源码方式运行时（没有 pip 安装记录）会给出提示，确认后仍会尝试升级。
 
@@ -348,6 +361,8 @@ hzgt logs fs            # 查看 fs 日志最后 20 行（默认取 logs.lines�
 hzgt logs fs -n 30      # 查看 fs 日志最后 30 行
 hzgt logs docs          # 查看 docs 日志
 hzgt logs ftps          # 查看 ftps 日志
+hzgt logs upgrade       # 查看升级日志
+hzgt logs fileserver    # 同 hzgt logs fs（兼容旧名称）
 hzgt clean              # 清理日志与缓存（先确认）
 hzgt clean -l -n        # 只查看将清理的日志
 hzgt clean -y           # 跳过确认

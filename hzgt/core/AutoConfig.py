@@ -404,7 +404,7 @@ class AutoConfig(Mapping):
                                 for k, v in dict_value.items()}
                         return dict_value
                     except json.JSONDecodeError:
-                        raise ValueError(f"无法解析为字典") from None
+                        raise ValueError("无法解析为字典") from None
                 elif isinstance(value, dict):
                     # 如果提供了键值类型，则进行转换
                     type_args = get_args(target_type)
@@ -538,13 +538,13 @@ class AutoConfig(Mapping):
                     # 其他情况，尝试直接使用值初始化
                     try:
                         return target_type(value)
-                    except Exception as e:
+                    except Exception:
                         raise ValueError(f"无法将 '{value}' 转换为 {target_type.__name__} 实例") from None
 
             # 默认情况尝试强制类型转换
             try:
                 return target_type(value)
-            except (ValueError, TypeError) as e:
+            except (ValueError, TypeError):
                 raise ValueError(f"无法将 '{value}' 转换为 {target_type.__name__} 类型") from None
 
         finally:

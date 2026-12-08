@@ -1,5 +1,7 @@
 # 网络：`getip` / `get_server_urls`
 
+获取本机可用 IP，并生成局域网 / 本机可直接访问的服务地址。
+
 导入：
 
 ```python

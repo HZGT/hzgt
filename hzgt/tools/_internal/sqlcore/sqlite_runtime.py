@@ -23,7 +23,7 @@ from logging import Logger
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 from .common import SQLExecutionStatus, JoinType
-from .sqlhistory import SQLHistory, SQLHistoryRecord, SQLHistoryManager
+from .sqlhistory import SQLHistoryManager
 
 # 读取型语句前缀：execute 对这些语句返回结果集，其余返回影响行数
 _READ_SQL_PREFIXES = ('SELECT', 'PRAGMA', 'WITH', 'EXPLAIN', 'DESCRIBE')

@@ -1,5 +1,7 @@
 # Pgop（PostgreSQL）
 
+封装 PostgreSQL 连接、查询与常用表操作，支持字典 / JSON 式配置。
+
 `from hzgt.tools import Pgop`
 
 PostgreSQL 的字典 / JSON 封装，对外风格与 `Mysqlop` 一致：构造、`from_dict / from_json / open`、`apply(spec)`、增删改查、upsert、建删表、批量插入、分页、事务与 SQL 历史。
@@ -42,7 +44,7 @@ Pgop(host="127.0.0.1", port=5432, user="postgres", passwd="", database=None,
 | `user` / `passwd` | str | `"postgres"` / `""` | 账号密码 |
 | `database` | str \| None | `None` | 数据库名 |
 | `charset` | str | `"utf8"` | 保留参数；连接后统一使用 UTF-8 |
-| `logger` | Logger \| None | `None` | 不传则内部 `set_log("hzgt.postgres", logs/postgres)` |
+| `logger` | Logger \| None | `None` | 不传时写入默认日志 `logs/postgres` |
 | `autoreconnect` | bool | `True` | 连接断开时自动重连 |
 | `reconnect_retries` | int | `3` | `connect()` 的重试次数 |
 | `pool_size` | int | `5` | 为与 `Mysqlop` 构造参数对齐而保留；当前复用单条持久连接 |
@@ -389,17 +391,4 @@ db.export_sql_history("logs/pg_history.json")
 
 除上表外，构造参数、`from_dict/from_json/open`、`apply` 的动作集合与返回结构、CRUD / upsert / 建删表 / 批量 / 分页 / 事务 / 历史均与 `Mysqlop` 保持一致。
 
----
 
-## 8. 内部结构（不影响调用）
-
-| 协作者 | 职责 |
-|---|---|
-| `PGAdapter` | 选择驱动、建连、执行、字典化结果 |
-| `PGQueryBuilder` | 标识符转义、条件、CRUD / 建表 / upsert / join 的 SQL 生成 |
-| `_PGState` | 连接、当前 schema / 表、事务与 SAVEPOINT 栈 |
-| `_PGHistoryManager` | 历史写入、统计、导入导出 |
-| `_PGConnectionManager` | 连接、重试、提交 / 回滚、嵌套 `transaction()` |
-| `_PGExecutor` | 单条 / 批量执行、自动提交、历史记录 |
-
-`Pgop` 是唯一对外入口，组合并委托上述协作者。

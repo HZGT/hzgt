@@ -15,11 +15,14 @@ import threading
 import time
 from collections.abc import Mapping
 from logging import Logger
-from typing import Literal, Dict, Optional, Any, Union, List
+from typing import Literal, Dict, Optional, Any, Union, List, TYPE_CHECKING
 
 from ..core.decorator import vargs
 from ..core.log import set_log
-from ._internal.mqtt_types import MqttMessage, _message_to_dict, _messages_to_dict
+from ._internal import MqttMessage, _messages_to_dict
+
+if TYPE_CHECKING:
+    from paho.mqtt.properties import Properties
 
 
 def _load_spec(spec: Union[str, bytes, bytearray, Mapping]) -> Dict[str, Any]:

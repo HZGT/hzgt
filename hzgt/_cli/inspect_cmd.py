@@ -1,6 +1,5 @@
 """hzgt status / doctor / logs / clean 命令。"""
 
-import importlib.util
 import os
 import platform
 import shutil
@@ -10,7 +9,8 @@ from pathlib import Path
 import click
 
 from ..__version import __version__ as hzgt_version
-from .base import __HELP_CTRL_SET_DICT
+from ..core.fileop import bitconv
+from .base import __HELP_CTRL_SET_DICT, module_installed
 from .config import (
     CONFIG_DIR,
     CONFIG_FILE,
@@ -30,13 +30,6 @@ _OPTIONAL_MODULES = {
     "mqtt": "paho",
     "ftp": "pyftpdlib",
 }
-
-
-def _module_installed(module: str) -> bool:
-    try:
-        return importlib.util.find_spec(module) is not None
-    except (ImportError, ValueError):
-        return False
 
 
 @click.command(cls=CanvasCommand, context_settings=__HELP_CTRL_SET_DICT, epilog="")
@@ -62,7 +55,7 @@ def status():
         _label("可选依赖:"),
     ]
     for extra, module in _OPTIONAL_MODULES.items():
-        state = "已安装" if _module_installed(module) else "未安装"
+        state = "已安装" if module_installed(module) else "未安装"
         lines.append(f"  {extra:<6} {state}")
     console.panel("HZGT 状态", lines, raw=True)
 
@@ -85,12 +78,12 @@ def doctor():
 
     site = Path(__file__).resolve().parent.parent / "docs" / "site" / "index.html"
     checks.append(("文档站点", site.is_file(), str(site), True))
-    checks.append(("pip", importlib.util.find_spec("pip") is not None, "python -m pip", True))
-    checks.append(("python-multipart", _module_installed("python_multipart"), "文件上传解析", True))
-    checks.append(("psutil", _module_installed("psutil"), "网卡信息", True))
+    checks.append(("pip", module_installed("pip"), "python -m pip", True))
+    checks.append(("python-multipart", module_installed("python_multipart"), "文件上传解析", True))
+    checks.append(("psutil", module_installed("psutil"), "网卡信息", True))
 
     for extra, module in _OPTIONAL_MODULES.items():
-        checks.append((f"可选 {extra}", _module_installed(module), module, False))
+        checks.append((f"可选 {extra}", module_installed(module), module, False))
 
     index = resolve_pip_index()
     try:
@@ -129,15 +122,14 @@ def doctor():
 
 
 def _human_size(size: int) -> str:
-    value = float(size)
-    for unit in ("B", "KB", "MB", "GB"):
-        if value < 1024 or unit == "GB":
-            return f"{int(value)}B" if unit == "B" else f"{value:.1f}{unit}"
-        value /= 1024
-    return f"{value:.1f}GB"
+    """把字节数格式化为 1 位小数的易读大小（换算逻辑复用 :func:`core.bitconv`）。"""
+    value, unit, _ = bitconv(size)
+    return f"{value}B" if unit == "Byte" else f"{value:.1f}{unit}"
 
 
-_LOG_COMPONENTS = ["fs", "docs", "ftps", "fileserver"]
+_LOG_COMPONENTS = ["fs", "docs", "ftps", "upgrade", "fileserver"]
+# fileserver 是 fs 的旧名称，保留为别名，实际读写同一个日志文件
+_LOG_ALIASES = {"fileserver": "fs"}
 
 
 def _tail_lines(path: Path, count: int) -> list[str]:
@@ -189,6 +181,8 @@ def logs(name, lines):
     hzgt logs fs -n 30       查看 fs 日志的最后 30 行
     hzgt logs docs           查看 docs 日志
     hzgt logs ftps           查看 ftps 日志
+    hzgt logs upgrade        查看升级日志
+    hzgt logs fileserver     同 hzgt logs fs（兼容旧名称）
 
     \b
     不写 -n 时，组件日志的默认行数读取配置项 logs.lines：
@@ -199,7 +193,7 @@ def logs(name, lines):
     default_lines = max(1, int(load_config()["logs"]["lines"]))
 
     if name:
-        component = name.lower()
+        component = _LOG_ALIASES.get(name.lower(), name.lower())
         path = LOG_DIR / component / f"{component}.log"
         if not path.is_file():
             console.warn(f"暂无 {component} 日志: {path}")

@@ -64,6 +64,8 @@ def _warn_external(message: str) -> None:
 
 
 class _AsyncHandlerRegistry:
+    """异步 handler 注册表：弱引用记录所有异步 handler，进程退出时统一停止队列。"""
+
     _instance = None
     _lock = threading.Lock()
 
@@ -99,6 +101,12 @@ class _AsyncHandlerRegistry:
 
 
 def _extract_format_fields(*formats):
+    """
+    从若干 logging 格式字符串中提取 ``%(字段名)s`` 形式引用的字段。
+
+    :param formats: 任意数量的格式字符串，``None`` 或空串会被跳过
+    :return: 字段名集合
+    """
     fields = set()
     for fmt in formats:
         if fmt:
@@ -227,6 +235,12 @@ class _ContextFilter(logging.Filter):
 
 
 def _get_path_format_attr(path_display: str) -> str:
+    """
+    把日志路径显示方式映射为 ``LogRecord`` 上对应的属性名。
+
+    :param path_display: ``filename`` / ``relpath`` / ``abspath`` / ``module``
+    :return: 可写入格式字符串的字段名，未知值回退 ``filename``
+    """
     return {
         'filename': 'filename',
         'relpath': 'relpath',

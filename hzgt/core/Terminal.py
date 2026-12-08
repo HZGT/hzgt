@@ -23,7 +23,6 @@ from ._internal.ansi import (
     _get_console_handle,
     _enable_ansi,
     _rebind_console,
-    _esc_char,
     _reset_seq,
     _cursor_to_seq,
     _clear_screen_seq,
@@ -73,7 +72,7 @@ class TerminalCanvas:
         self.stream = stream if stream is not None else sys.stdout
         try:
             self._is_tty = bool(self.stream.isatty())
-        except Exception as exc:
+        except Exception:
             self._is_tty = False
 
         self.hide_cursor = hide_cursor

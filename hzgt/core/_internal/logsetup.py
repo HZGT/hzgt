@@ -22,6 +22,7 @@ from .loghandlers import (
 
 def _setup_console_handler(logger, console_enabled, console_format, datefmt,
                            style, path_display, console_color=False):
+    """给 logger 添加控制台 handler；``console_enabled=False`` 时直接返回。"""
     if not console_enabled:
         return
 
@@ -38,6 +39,7 @@ def _setup_file_handler(logger, file_enabled, fpath, name, fname,
                         file_format, datefmt, maxBytes, backupCount, encoding,
                         style, async_logging, async_queue_size, async_batch_size,
                         async_flush_interval, path_display: str = 'filename'):
+    """给 logger 添加轮转文件 handler；初始化失败时只告警，不影响控制台输出。"""
     if not file_enabled or not fpath:
         return
     log_name = ensure_suffix(name, fname=fname, suffix=".log")
@@ -67,6 +69,7 @@ def _setup_json_handler(logger, json_enabled, fpath, name, fname,
                         datefmt, maxBytes, backupCount, encoding,
                         async_logging, async_queue_size, async_batch_size,
                         async_flush_interval, extra_fields=()):
+    """给 logger 添加 JSON 文件 handler；初始化失败时只告警。"""
     if not json_enabled or not fpath:
         return
     json_log_name = ensure_suffix(name, fname=fname, suffix=".json.log")
@@ -95,6 +98,7 @@ def _setup_json_handler(logger, json_enabled, fpath, name, fname,
 
 def _add_custom_handlers(logger, custom_handlers, async_logging,
                          async_queue_size, async_batch_size, async_flush_interval):
+    """把调用方传入的 handler 挂到 logger 上；文件 handler 可按需包装为异步。"""
     if not custom_handlers:
         return
     for handler in custom_handlers:

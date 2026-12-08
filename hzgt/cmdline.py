@@ -12,7 +12,7 @@ from pathlib import Path
 import click
 
 from .__version import __version__ as hzgt_version
-from ._cli.base import __HELP_CTRL_SET_DICT, report_background_upgrade
+from ._cli.base import ExitSubshell, __HELP_CTRL_SET_DICT, report_background_upgrade
 from ._cli.config_cmd import get_cmd, reset_cmd, set_cmd
 from ._cli.console import console
 from ._cli.docs_cmd import docs
@@ -22,7 +22,7 @@ from ._cli.help import CanvasGroup
 from ._cli.inspect_cmd import clean, doctor, logs, status
 from ._cli.ips_cmd import ips
 from ._cli.repl import _ignore_sigint, run_repl
-from ._cli.tools_cmd import demo, demos, install
+from ._cli.tools_cmd import delete, demo, demos, install
 from ._cli.traceback import format_exception
 from ._cli.upgrade_cmd import upgrade
 
@@ -57,11 +57,12 @@ def __losf():
       hzgt ftps start|-au         启动 FTP 服务 / 添加用户
       hzgt demos                  运行示例程序（hzgt demo <编号> 快速运行）
       hzgt install <extra>        安装可选依赖（mysql / pg / pg2 / mqtt / ftp / all）
+      hzgt del <extra>            卸载可选依赖
       hzgt upgrade                把 hzgt 自身升级到最新版本
       hzgt set/get/reset          读取或修改用户配置（默认包索引等）
       hzgt status                 查看运行环境与配置状态
       hzgt doctor                 检查环境是否正常
-      hzgt logs [组件]            查看用户日志（fs / docs / ftps）
+      hzgt logs [组件]            查看用户日志（fs / docs / ftps / upgrade）
       hzgt clean                  清理日志与缓存
 
     \b
@@ -78,6 +79,7 @@ __losf.add_command(ips)
 __losf.add_command(demos)
 __losf.add_command(demo)
 __losf.add_command(install)
+__losf.add_command(delete)
 __losf.add_command(upgrade)
 __losf.add_command(set_cmd)
 __losf.add_command(get_cmd)
@@ -122,6 +124,8 @@ def main() -> None:
         raise SystemExit(130)
     except SystemExit:
         raise
+    except ExitSubshell:
+        raise SystemExit(0)
     except BaseException as exc:
         console.write(
             format_exception(exc, project_roots=[str(Path(__file__).resolve().parent)]),

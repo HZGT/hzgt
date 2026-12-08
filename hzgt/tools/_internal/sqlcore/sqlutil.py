@@ -8,7 +8,7 @@ from typing import Dict, Optional, Any, List, Tuple, Union
 
 from .common import JoinType
 from .conditions import build_where_clause
-from .constants import AVAILABLE_OPERATORS, AVAILABLE_OPERATORS_UPPER
+from .constants import AVAILABLE_OPERATORS_UPPER
 
 
 class SQLutilop(ABC):

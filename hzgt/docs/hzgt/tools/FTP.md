@@ -1,5 +1,7 @@
 # FTP：`Ftpserver` / `Ftpclient`
 
+封装 FTPS 服务端与客户端：用户、权限、限速、证书管理，以及上传、下载和目录操作。
+
 导入：
 
 ```python

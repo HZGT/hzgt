@@ -1,5 +1,8 @@
 # 装饰器：`gettime` / `vargs` / `dual_support`
 
+三个常用装饰器：`gettime` 输出函数开始/结束时间与耗时，`vargs` 校验并捕获实参，
+`dual_support` 让装饰器同时支持带参数和不带参数两种写法。
+
 导入：
 
 ```python

@@ -111,6 +111,7 @@ def _pip_index_comment(current: int) -> str:
     lines.append("# 修改: hzgt set pip.url_num   # 按提示输入序号")
     return "\n".join(lines)
 
+
 # ---- 写入 config.ini 时自动附加的注释（saveini 本身不保存注释） ----
 _FILE_HEADER = """\
 # ============================================================================
@@ -165,6 +166,7 @@ def _decorate_config(text: str) -> str:
                     out.append(comment)
         out.append(line)
     return "\n".join(out) + "\n"
+
 
 _TRUE = {"1", "true", "yes", "on", "y", "t"}
 _FALSE = {"0", "false", "no", "off", "n", "f"}

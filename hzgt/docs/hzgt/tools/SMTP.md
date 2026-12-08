@@ -1,5 +1,7 @@
 # 邮件：`Smtpop`
 
+封装 SMTP 邮件发送，支持 SSL / STARTTLS 与常见邮件内容。
+
 导入：
 
 ```python

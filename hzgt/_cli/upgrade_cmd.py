@@ -10,9 +10,12 @@ import click
 from ..__version import __version__ as hzgt_version
 from ..core.fileop import ensure_dir
 from .base import (
+    ExitSubshell,
     __HELP_CTRL_SET_DICT,
+    _download_upgrade_wheel,
     _installed_version,
     _is_windows_launcher,
+    _kill_other_hzgt_processes,
     _latest_version,
     _pip_index_candidates,
     _pip_index_label,
@@ -107,12 +110,15 @@ def upgrade(check, dry_run, index_url, pre, yes):
     if installed is None:
         console.warn("未检测到 pip 安装记录，升级可能不会更新当前源码。")
 
-    cmd = [sys.executable, "-m", "pip", "install", "-U", "hzgt", "-i", best_index]
+    cmd = [sys.executable, "-m", "pip", "install", "-U",
+           "--force-reinstall", "--no-deps", "hzgt", "-i", best_index]
     if use_pre:
         cmd.append("--pre")
 
     if dry_run:
-        console.info("执行命令: " + " ".join(cmd))
+        console.info("安装命令: " + " ".join(cmd))
+        if _is_windows_launcher():
+            console.info("Windows 下会先执行 pip download，退出 hzgt 后再本地安装。")
         return
 
     if not yes:
@@ -129,19 +135,34 @@ def upgrade(check, dry_run, index_url, pre, yes):
         console.error("当前环境没有 pip，无法升级")
         raise SystemExit(1)
 
-    # Windows 下 hzgt.exe 被当前进程占用，pip 无法替换；改为退出后后台执行
+    # Windows 下 hzgt.exe 被当前进程占用，pip 无法替换；
+    # 先在前台下载 wheel，退出后再由后台进程本地安装。
     if _is_windows_launcher():
-        log_path = _schedule_background_upgrade(best_index, use_pre)
+        console.info(f"正在下载 hzgt {latest or '最新版本'} ...")
+        wheel, error = _download_upgrade_wheel(best_index, use_pre, latest)
+        if wheel is None:
+            console.error("下载失败，已取消升级，当前版本不变。")
+            if error:
+                console.warn(error)
+            console.info("可稍后重试 hzgt upgrade，或更换包索引。")
+            return
+        console.success(f"下载完成: {wheel.name}")
+        # 下载成功后再结束其他会话，避免下载失败时白杀进程
+        killed = _kill_other_hzgt_processes()
+        if killed:
+            console.info(f"已结束 {killed} 个其他 hzgt 进程，优先执行本次更新。")
+        log_path = _schedule_background_upgrade(wheel)
         if log_path is None:
             console.info(
-                f"请退出 hzgt 后手动执行: {sys.executable} -m pip install -U hzgt -i {best_index}"
+                f"请退出 hzgt 后手动执行: {sys.executable} -m pip install "
+                f"--force-reinstall --no-deps --no-index \"{wheel}\""
             )
             raise SystemExit(1)
         console.warn("Windows 下 hzgt.exe 正在运行，当前进程无法替换自身。")
-        console.info("已安排后台升级：退出 hzgt（或关闭当前命令）后自动执行。")
+        console.info("即将退出 hzgt，退出后自动安装已下载的新版本。")
         console.info(f"日志: {log_path}")
-        console.info("下次启动 hzgt 时会提示升级结果。")
-        return
+        console.info("安装通常几秒内完成，再次进入 hzgt 即为新版本。")
+        raise ExitSubshell()
 
     live = LiveDashboard("升级 hzgt")
     output: list[str] = []
@@ -215,3 +236,4 @@ def upgrade(check, dry_run, index_url, pre, yes):
         console.info(f"完整日志: {log_path}")
     else:
         console.warn(f"升级日志写入失败: {log_error}")
+    raise ExitSubshell()

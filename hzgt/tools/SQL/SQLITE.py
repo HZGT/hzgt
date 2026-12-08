@@ -13,7 +13,6 @@ from typing import Dict, Optional, Any, List, Tuple, Union
 from .._internal.sqlcore import SQLutilop, QueryBuilder, DBAdapter, JoinType
 from .._internal.sqlcore.conditions import build_where_clause
 from .._internal.sqlcore.spec import apply_spec
-from .._internal.sqlcore.constants import AVAILABLE_OPERATORS_UPPER
 from .._internal.sqlcore.sqlhistory import print_history_summary
 from .._internal.sqlcore.sqlite_runtime import (
     SQLiteState,
@@ -268,10 +267,10 @@ class SQLiteQueryBuilder(QueryBuilder):
 
         # 处理分页
         if limit is not None:
-            sql += f" LIMIT ?"
+            sql += " LIMIT ?"
             params.append(int(limit))
             if offset is not None:
-                sql += f" OFFSET ?"
+                sql += " OFFSET ?"
                 params.append(int(offset))
 
         return sql, params
@@ -541,10 +540,10 @@ class SQLiteQueryBuilder(QueryBuilder):
 
         # 处理分页
         if limit is not None:
-            sql += f" LIMIT ?"
+            sql += " LIMIT ?"
             params.append(int(limit))
             if offset is not None:
-                sql += f" OFFSET ?"
+                sql += " OFFSET ?"
                 params.append(int(offset))
 
         return sql, params

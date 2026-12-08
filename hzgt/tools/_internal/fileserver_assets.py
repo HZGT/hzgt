@@ -8,8 +8,16 @@ import html
 import os
 import urllib.parse
 
+from ...core.fileop import bitconv
+
 
 def _ul_li_css(_ico_base64):
+    """
+    返回目录页的 CSS 文本。
+
+    :param _ico_base64: favicon 的 base64 字符串，用于内嵌图标
+    :return: 完整 CSS 文本
+    """
     return f"""
     body {{
         background-color: #808080;
@@ -169,6 +177,11 @@ def _ul_li_css(_ico_base64):
 
 
 def _ul_li_js():
+    """
+    返回目录页的 JavaScript 文本（上传、清空输入等交互）。
+
+    :return: 完整 JS 文本
+    """
     return """
     var rtpathdivElement = document.getElementById('rtpath');
     // 设置元素的style的display属性为none来隐藏div
@@ -325,6 +338,14 @@ def _ul_li_js():
 
 
 def _list2ul_li(titlepath: str, _path: str, pathlist: list):
+    """
+    把目录条目渲染为 HTML 列表。
+
+    :param titlepath: 当前目录的相对路径，用于生成面包屑导航
+    :param _path: 当前目录在磁盘上的实际路径
+    :param pathlist: 当前目录下的条目名称列表
+    :return: 包含面包屑、上传表单和 ``<ul><li>`` 文件列表的 HTML 片段
+    """
     _r = []
     parts = titlepath.split('/')
     result = []
@@ -360,15 +381,9 @@ def _list2ul_li(titlepath: str, _path: str, pathlist: list):
             if is_dir:
                 size_str = "文件夹"
             else:
-                size_bytes = stat.st_size
-                if size_bytes < 1024:
-                    size_str = f"{size_bytes} B"
-                elif size_bytes < 1024 * 1024:
-                    size_str = f"{size_bytes / 1024:.2f} KB"
-                elif size_bytes < 1024 * 1024 * 1024:
-                    size_str = f"{size_bytes / (1024 * 1024):.2f} MB"
-                else:
-                    size_str = f"{size_bytes / (1024 * 1024 * 1024):.2f} GB"
+                size_value, size_unit, _ = bitconv(stat.st_size)
+                size_str = (f"{size_value} B" if size_unit == "Byte"
+                            else f"{size_value:.2f} {size_unit}")
         except Exception:
             mtime = "未知"
             size_str = "未知"

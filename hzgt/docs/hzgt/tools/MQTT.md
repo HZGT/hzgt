@@ -1,5 +1,7 @@
 # Mqttop（MQTT）
 
+封装 MQTT 连接、发布/订阅与消息回调，支持字典 / JSON 式配置。
+
 `from hzgt.tools import Mqttop`
 
 基于 paho-mqtt 的封装：连接、发布、订阅、消息缓存、MQTT 5.0 属性。**优先使用字典/JSON 入口**。
@@ -18,7 +20,7 @@
 | `data_length` | int | `100` | 每个主题最多缓存多少条消息 |
 | `transport` | str | `"tcp"` | `"tcp"` 或 `"websockets"` |
 | `protocol` | int | `3` | `3`（MQTT 3.1）、`4`（3.1.1）、`5`（5.0）；其他值抛 `ValueError` |
-| `logger` | Logger \| None | `None` | 不传则内部 `set_log("hzgt.mqtt", logs/mqtt)` |
+| `logger` | Logger \| None | `None` | 不传时写入默认日志 `logs/mqtt` |
 
 构造不会连接；`start()` / `connect()` / `from_dict(..., auto_connect=True)` 才连接。
 

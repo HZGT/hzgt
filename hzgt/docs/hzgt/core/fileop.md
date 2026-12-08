@@ -1,5 +1,7 @@
 # 文件：`bitconv` / `getfsize` / `ensure_dir` / `ensure_file` / `ensure_suffix` / `truncate_fname`
 
+提供文件与目录的基础操作：字节数换算、确保目录/文件存在、补全后缀、按显示宽度截断文件名。
+
 导入：
 
 ```python
@@ -14,8 +16,8 @@ from hzgt.core import (
 |---|---|---|
 | `bitconv` | `(fsize: int)` | `(数值, 单位, 原字节数)` |
 | `getfsize` | `(filepath: str, timeout: int = 5)` | `(数值, 单位, 字节)`；本地不存在且非 URL 抛 `ValueError` |
-| `ensure_dir` | `(dir_path: str)` | `None`；递归创建目录 |
-| `ensure_file` | `(file_path: str)` | `None`；确保文件存在（自动建目录并以 `with open` 创建） |
+| `ensure_dir` | `(dir_path: str \| PathLike)` | `None`；递归创建目录 |
+| `ensure_file` | `(file_path: str \| PathLike)` | `None`；确保文件存在（自动建目录并以 `with open` 创建） |
 | `ensure_suffix` | `(name, fname=None, suffix=".log")` | 字符串；补/换扩展名 |
 | `truncate_fname` | `(filename, max_len=30, front_len=None, back_len=None, min_front=1)` | 按显示宽度截断的文件名 |
 
@@ -39,16 +41,23 @@ print(getfsize("./data.bin"))            # (1.2, "MB", 1258291)
 ## `ensure_dir`
 
 ```python
+from pathlib import Path
+
 ensure_dir("./logs/app")
+ensure_dir(Path("./logs/app"))   # 也支持 Path
 ```
 
 - 目录不存在时递归创建，已存在时不做任何操作；
-- 路径已存在但不是目录时抛 `FileExistsError`。
+- 路径已存在但不是目录时抛 `FileExistsError`；
+- 空路径抛 `ValueError`。
 
 ## `ensure_file`
 
 ```python
+from pathlib import Path
+
 ensure_file("./logs/app/run.log")
+ensure_file(Path("./logs/app/run.log"))   # 也支持 Path
 ```
 
 - 自动创建父目录；

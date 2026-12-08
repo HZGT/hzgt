@@ -7,8 +7,7 @@ import urllib.parse
 import urllib.request
 from typing import Optional, Union, Tuple
 
-from ._internal.textwidth import (
-    _char_width,
+from ._internal import (
     _str_width,
     _split_prefix_by_width,
     _split_suffix_by_width,
@@ -53,7 +52,7 @@ def _get_dir_size(dirpath: str) -> int:
             filepath = os.path.join(root, name)
             try:
                 total += os.path.getsize(filepath)
-            except OSError as e:
+            except OSError:
                 # 可以记录日志或直接忽略权限错误的文件
                 # 这里简单跳过，或者抛出异常（按需选择）
                 # 为了健壮性，我们选择跳过无法访问的文件
@@ -96,26 +95,27 @@ def getfsize(filepath: str, timeout: int = 5) -> Tuple[Union[int, float], str, i
         return bitconv(fsize)
 
 
-def ensure_dir(dir_path: str) -> None:
+def ensure_dir(dir_path: Union[str, os.PathLike]) -> None:
     """
     确保目录存在（递归创建）。
 
     目录已存在时不做任何操作；路径已存在但不是目录时抛 ``FileExistsError``。
 
-    :param dir_path: 目录路径
+    :param dir_path: 目录路径，支持 ``str`` 与 :class:`pathlib.Path`
     :raises ValueError: 路径为空
     :raises FileExistsError: 路径存在但不是目录
     :raises OSError: 目录创建失败
     """
-    if not dir_path:
+    path = os.fspath(dir_path)
+    if not path:
         raise ValueError("目录路径不能为空")
     try:
-        os.makedirs(dir_path, exist_ok=True)
+        os.makedirs(path, exist_ok=True)
     except NotADirectoryError as exc:
-        raise OSError(f"无法创建目录（上级路径不是目录）: {dir_path}") from exc
+        raise OSError(f"无法创建目录（上级路径不是目录）: {path}") from exc
 
 
-def ensure_file(file_path: str) -> None:
+def ensure_file(file_path: Union[str, os.PathLike]) -> None:
     """
     确保文件及其目录存在。如果目录不存在则创建，如果文件不存在则创建空文件。
 
@@ -123,11 +123,11 @@ def ensure_file(file_path: str) -> None:
     如果指定路径已存在且为目录，则抛出 FileExistsError。
     如果文件已存在且为普通文件，则不做任何修改。
 
-    :param file_path: 文件路径
+    :param file_path: 文件路径，支持 ``str`` 与 :class:`pathlib.Path`
     :raises FileExistsError: 如果路径存在且是目录
     :raises OSError: 目录创建失败或文件创建失败
     """
-    normalized_path = os.path.normpath(file_path)
+    normalized_path = os.path.normpath(os.fspath(file_path))
     dir_path = os.path.dirname(normalized_path)
 
     if dir_path:

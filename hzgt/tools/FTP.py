@@ -198,10 +198,9 @@ class Ftpserver:
         :param keyfile: SSL 私钥文件路径(若证书文件包含私钥则可省略)
         :param ssl_version: SSL 版本, 如 ssl.PROTOCOL_TLS_SERVER, 默认使用 pyftpdlib 默认值
         """
-        try:
-            import ssl
-        except ImportError:
-            raise RuntimeError("SSL 模块不可用, 无法启用加密") from None
+        import importlib.util
+        if importlib.util.find_spec("ssl") is None:
+            raise RuntimeError("SSL 模块不可用, 无法启用加密")
 
         self.__handler.certfile = certfile
         if keyfile:

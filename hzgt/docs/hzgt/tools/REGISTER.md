@@ -1,5 +1,7 @@
 # 注册器：`Func_Register` / `Class_Register`
 
+函数 / 类注册表：按键注册函数或类，适合插件、命令分发等场景。
+
 导入：
 
 ```python

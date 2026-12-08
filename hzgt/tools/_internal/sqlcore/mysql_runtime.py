@@ -19,7 +19,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple, Union, Generator, Callable
 
 from .common import SQLExecutionStatus, JoinType
-from .sqlhistory import SQLHistory, SQLHistoryRecord, SQLHistoryManager
+from .sqlhistory import SQLHistoryManager
 
 
 def __getattr__(name):
@@ -728,7 +728,7 @@ class MySQLMeta:
                     duration=0.0,
                     status=SQLExecutionStatus.ERROR,
                     error_message=str(e),
-                    user_tag=f"切换数据库失败"
+                    user_tag="切换数据库失败"
                 )
             raise RuntimeError(f"无法切换到数据库 {dbname}: {e}") from e
 

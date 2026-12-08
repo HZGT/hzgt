@@ -11,12 +11,18 @@ import unicodedata
 def _char_width(char: str) -> int:
     """
     返回单个字符的显示宽度，基于Unicode East Asian Width属性。
-    全角字符宽度为2，半角为1。
+
+    组合附加符号（如重音）宽度为 0，全角/宽字符为 2，其余为 1。
+
+    :param char: 单个字符
+    :return: 显示宽度（0/1/2）
     """
     code = ord(char)
     # 常见范围
     if code <= 0x7F:  # ASCII
         return 1
+    if unicodedata.combining(char):
+        return 0
     # 使用unicodedata获取East Asian Width
     ea = unicodedata.east_asian_width(char)
     if ea in ('F', 'W'):  # Fullwidth, Wide

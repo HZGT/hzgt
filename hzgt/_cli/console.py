@@ -11,10 +11,10 @@ import os
 import re
 import shutil
 import sys
-import unicodedata
 from typing import Iterable, Sequence
 
 from ..core import TerminalCanvas
+from ..core._internal import _char_width
 from .formatting import _render_grid_table
 from .theme import apply_style
 
@@ -27,12 +27,6 @@ _ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\)|[@-
 def strip_ansi(text: str) -> str:
     """移除 ANSI 控制序列，供非 TTY 输出使用。"""
     return _ANSI_RE.sub("", text)
-
-
-def _char_width(ch: str) -> int:
-    if unicodedata.combining(ch):
-        return 0
-    return 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
 
 
 def _truncate(text: str, width: int) -> str:
