@@ -15,7 +15,10 @@ EXTRAS = {
     "mqtt": ["paho-mqtt"],
     "ftp": ["pyftpdlib"],
     "all": [
-        "pymysql", "cryptography", "psycopg2-binary",
-        "paho-mqtt", "pyftpdlib",
+        "pymysql", "cryptography",
+        "psycopg[binary]>=3.1",
+        "psycopg2-binary",
+        "paho-mqtt",
+        "pyftpdlib",
     ],
 }

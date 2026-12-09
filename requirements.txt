@@ -4,7 +4,7 @@ requests
 tqdm
 psutil
 python-dotenv
-python-multipart>=0.0.34
+python-multipart
 
 # extras: mysql
 PyMySQL
