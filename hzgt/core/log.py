@@ -263,32 +263,8 @@ def set_log(
     fpath = os.fspath(fpath) if fpath else fpath
 
     # 动态字段：声明、命名与类型校验，确保格式校验能识别这些字段
-    context_vars = dict(context_vars or {})
-    context_providers = dict(context_providers or {})
-    context_defaults = dict(context_defaults or {})
-    duplicated = set(context_vars) & set(context_providers)
-    if duplicated:
-        raise ValueError(
-            f"动态字段不能同时出现在 context_vars 与 context_providers 中: "
-            f"{sorted(duplicated)}"
-        )
-    declared = set(context_vars) | set(context_providers)
-    reserved = declared & _RESERVED_CONTEXT_NAMES
-    if reserved:
-        raise ValueError(f"动态字段名与日志标准属性冲突: {sorted(reserved)}")
-    invalid_names = [n for n in declared if not str(n).isidentifier()]
-    if invalid_names:
-        raise ValueError(f"动态字段名必须是合法标识符: {invalid_names}")
-    for field_name, var in context_vars.items():
-        if not hasattr(var, "get"):
-            raise ValueError(
-                f"context_vars[{field_name!r}] 必须是 ContextVar（需要 get 方法）"
-            )
-    for field_name, provider in context_providers.items():
-        if not callable(provider):
-            raise ValueError(
-                f"context_providers[{field_name!r}] 必须是可调用对象"
-            )
+    context_vars, context_providers, context_defaults, declared = \
+        _validate_context_fields(context_vars, context_providers, context_defaults)
 
     # 校验放在任何 handler 创建之前，避免配置失败后留下半成品
     _validate_format_fields(
@@ -334,6 +310,47 @@ def set_log(
         "propagate": propagate,
     }
 
+    return _apply_log_config(
+        name=name, level=level, config=config, declared=declared,
+        need_relpath=need_relpath, project_root=project_root,
+        force_reconfigure=force_reconfigure)
+
+
+def _validate_context_fields(context_vars, context_providers, context_defaults):
+    """校验动态字段声明，返回规范化后的三个映射与字段集合。"""
+    context_vars = dict(context_vars or {})
+    context_providers = dict(context_providers or {})
+    context_defaults = dict(context_defaults or {})
+
+    duplicated = set(context_vars) & set(context_providers)
+    if duplicated:
+        raise ValueError(
+            f"动态字段不能同时出现在 context_vars 与 context_providers 中: "
+            f"{sorted(duplicated)}"
+        )
+    declared = set(context_vars) | set(context_providers)
+    reserved = declared & _RESERVED_CONTEXT_NAMES
+    if reserved:
+        raise ValueError(f"动态字段名与日志标准属性冲突: {sorted(reserved)}")
+    invalid_names = [n for n in declared if not str(n).isidentifier()]
+    if invalid_names:
+        raise ValueError(f"动态字段名必须是合法标识符: {invalid_names}")
+    for field_name, var in context_vars.items():
+        if not hasattr(var, "get"):
+            raise ValueError(
+                f"context_vars[{field_name!r}] 必须是 ContextVar（需要 get 方法）"
+            )
+    for field_name, provider in context_providers.items():
+        if not callable(provider):
+            raise ValueError(
+                f"context_providers[{field_name!r}] 必须是可调用对象"
+            )
+    return context_vars, context_providers, context_defaults, declared
+
+
+def _apply_log_config(name, level, config, declared, need_relpath,
+                      project_root, force_reconfigure):
+    """按配置字典安装 filters 与 handlers，并返回 logger。"""
     logger = logging.getLogger(name)
     stale_handlers = []
 
@@ -369,39 +386,47 @@ def set_log(
                     logger.removeFilter(f)
 
         logger.setLevel(LOG_LEVEL_DICT[level])
-        logger.propagate = propagate
+        logger.propagate = config["propagate"]
 
         if need_relpath:
             logger.addFilter(_PathFilter(project_root))
         if declared:
             logger.addFilter(_ContextFilter(
-                context_vars, context_providers, context_defaults
+                config["context_vars"], config["context_providers"],
+                config["context_defaults"],
             ))
 
         # 目录只建一次；失败则跳过文件类输出，控制台仍然可用
-        if fpath and (file_enabled or json_enabled):
+        fpath = config["fpath"]
+        if fpath and (config["file_enabled"] or config["json_enabled"]):
             try:
                 ensure_dir(fpath)
             except OSError as exc:
                 _warn_external(f"日志目录创建失败，已跳过文件/JSON 输出: {exc}")
-                file_enabled = False
-                json_enabled = False
                 config["file_enabled"] = False
                 config["json_enabled"] = False
 
-        _setup_console_handler(logger, console_enabled, console_format, datefmt,
-                               style, path_display, console_color)
-        _setup_file_handler(logger, file_enabled, fpath, name, fname,
-                            file_format, datefmt, maxBytes, backupCount, encoding,
-                            style, async_logging, async_queue_size, async_batch_size,
-                            async_flush_interval, path_display)
-        _setup_json_handler(logger, json_enabled, fpath, name, fname,
-                            datefmt, maxBytes, backupCount, encoding,
-                            async_logging, async_queue_size, async_batch_size,
-                            async_flush_interval, tuple(sorted(declared)))
-        _add_custom_handlers(logger, custom_handlers, async_logging,
-                             async_queue_size, async_batch_size,
-                             async_flush_interval)
+        _setup_console_handler(
+            logger, config["console_enabled"], config["console_format"],
+            config["datefmt"], config["style"], config["path_display"],
+            config["console_color"])
+        _setup_file_handler(
+            logger, config["file_enabled"], fpath, name, config["fname"],
+            config["file_format"], config["datefmt"], config["maxBytes"],
+            config["backupCount"], config["encoding"], config["style"],
+            config["async_logging"], config["async_queue_size"],
+            config["async_batch_size"], config["async_flush_interval"],
+            config["path_display"])
+        _setup_json_handler(
+            logger, config["json_enabled"], fpath, name, config["fname"],
+            config["datefmt"], config["maxBytes"], config["backupCount"],
+            config["encoding"], config["async_logging"], config["async_queue_size"],
+            config["async_batch_size"], config["async_flush_interval"],
+            tuple(sorted(declared)))
+        _add_custom_handlers(
+            logger, config["custom_handlers"], config["async_logging"],
+            config["async_queue_size"], config["async_batch_size"],
+            config["async_flush_interval"])
 
         setattr(logger, _CONFIG_ATTR, config)
 

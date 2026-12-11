@@ -61,6 +61,39 @@ def pic(*args):
     return _temp_list
 
 
+def _sgr_style(m: int, f: int, b: int,
+               f256: int, b256: int,
+               frgb: tuple, brgb: tuple) -> str:
+    """把样式/颜色参数拼成 SGR 码（不含 ``\\033[`` 与 ``m``）。"""
+    str_mode = f"{STYLE['mode'][m]}" if STYLE['mode'].get(m) else ''
+
+    # 前景色：frgb > f256 > 预设
+    if frgb is not None:
+        if not _is_valid_rgb_tuple(frgb):
+            raise ValueError(f"`frgb={frgb}` 颜色参数无效")
+        str_fore = f'38;2;{frgb[0]};{frgb[1]};{frgb[2]}'
+    elif f256 is not None:
+        if type(f256) is not int or not (0 <= f256 <= 255):
+            raise ValueError(f"`f256={f256}` 必须是 0-255 的整数")
+        str_fore = f'38;5;{f256}'
+    else:
+        str_fore = f"{STYLE['fore'][f]}" if STYLE['fore'].get(f) else ''
+
+    # 背景色：brgb > b256 > 预设
+    if brgb is not None:
+        if not _is_valid_rgb_tuple(brgb):
+            raise ValueError(f"`brgb={brgb}` 颜色参数无效")
+        str_back = f'48;2;{brgb[0]};{brgb[1]};{brgb[2]}'
+    elif b256 is not None:
+        if type(b256) is not int or not (0 <= b256 <= 255):
+            raise ValueError(f"`b256={b256}` 必须是 0-255 的整数")
+        str_back = f'48;5;{b256}'
+    else:
+        str_back = f"{STYLE['back'][b]}" if STYLE['back'].get(b) else ''
+
+    return ';'.join(s for s in [str_mode, str_fore, str_back] if s)
+
+
 @vargs({"m": set(STYLE["mode"].keys()), "f": set(STYLE["fore"].keys()), "b": set(STYLE["back"].keys())})
 def restrop(text="", m: int = 0, f: int = 1, b: int = 0,
             f256: int = None, b256: int = None,
@@ -221,36 +254,7 @@ def restrop(text="", m: int = 0, f: int = 1, b: int = 0,
     预设码在终端主题下显示可能不同；需要精确配色时优先用 ``frgb`` /
     ``brgb``。
     """
-    # 模式
-    str_mode = f"{STYLE['mode'][m]}" if STYLE['mode'].get(m) else ''
-
-    # 前景色：frgb > f256 > 预设
-    if frgb is not None:
-        if not _is_valid_rgb_tuple(frgb):
-            raise ValueError(f"`frgb={frgb}` 颜色参数无效")
-        str_fore = f'38;2;{frgb[0]};{frgb[1]};{frgb[2]}'
-    elif f256 is not None:
-        if type(f256) is not int or not (0 <= f256 <= 255):
-            raise ValueError(f"`f256={f256}` 必须是 0-255 的整数")
-        str_fore = f'38;5;{f256}'
-    else:
-        str_fore = f"{STYLE['fore'][f]}" if STYLE['fore'].get(f) else ''
-
-    # 背景色：brgb > b256 > 预设
-    if brgb is not None:
-        if not _is_valid_rgb_tuple(brgb):
-            raise ValueError(f"`brgb={brgb}` 颜色参数无效")
-        str_back = f'48;2;{brgb[0]};{brgb[1]};{brgb[2]}'
-    elif b256 is not None:
-        if type(b256) is not int or not (0 <= b256 <= 255):
-            raise ValueError(f"`b256={b256}` 必须是 0-255 的整数")
-        str_back = f'48;5;{b256}'
-    else:
-        str_back = f"{STYLE['back'][b]}" if STYLE['back'].get(b) else ''
-
-    style_parts = [s for s in [str_mode, str_fore, str_back] if s]
-    style_code = ';'.join(style_parts)
-
+    style_code = _sgr_style(m, f, b, f256, b256, frgb, brgb)
     start_seq = f'\033[{style_code}m' if style_code else ''
     end_seq = f'\033[{STYLE["end"][0]}m' if (start_seq and bool_autoreset) else ''
 

@@ -1,8 +1,12 @@
-"""tools 功能模块：MQTT、FTP、文件服务、邮件、INI、注册器、数据库。"""
+"""tools：封装好的工具集合（数据库、MQTT、FTP、邮件、文件服务等）。
 
-from .mqtt import Mqttop
+各工具直接从实现模块导入，具体实现位于 :mod:`hzgt.db`、:mod:`hzgt.net`
+与 :mod:`hzgt.config`，这里只负责汇总对外公开的名字。
+"""
 
-from .sql import (
+from ..net.mqtt import Mqttop, MqttMessage
+
+from ..db import (
     Mysqlop,
     SQLiteop,
     Pgop,
@@ -12,29 +16,30 @@ from .sql import (
     SQLExecutionStatus,
 )
 
-from .register import Func_Register, Class_Register
+from ..core.register import Func_Register, Class_Register
 
-from .ftp import Ftpserver, Ftpclient
+from ..net.ftp import Ftpserver, Ftpclient
 
-from .fileserver import file_server
+from ..net.fileserver import file_server
 
-from .ini import IniDict, readini, saveini
+from ..config.ini import IniDict, readini, saveini
 
-from .smtp import Smtpop
+from ..net.smtp import Smtpop
 
-__all__ = TOOLS_ALL = ['Mqttop',
+__all__ = [
+    "Mqttop", "MqttMessage",
 
-                       "Mysqlop", "SQLiteop", "Pgop",
-                       "SQLHistoryRecord", "SQLHistory",
-                       "JoinType", "SQLExecutionStatus",
+    "Mysqlop", "SQLiteop", "Pgop",
+    "SQLHistoryRecord", "SQLHistory",
+    "JoinType", "SQLExecutionStatus",
 
-                       'Func_Register', 'Class_Register',
+    "Func_Register", "Class_Register",
 
-                       'Ftpserver', 'Ftpclient',
+    "Ftpserver", "Ftpclient",
 
-                       'file_server',
+    "file_server",
 
-                       'IniDict', 'readini', 'saveini',
+    "IniDict", "readini", "saveini",
 
-                       'Smtpop',
-                       ]
+    "Smtpop",
+]

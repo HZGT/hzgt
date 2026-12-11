@@ -12,11 +12,11 @@ from .decorator import gettime, vargs, dual_support
 # 日志
 from .log import set_log
 
-# IP 地址相关
-from .ipss import getip, get_server_urls, clear_ip_cache
-
 # 自动配置类
-from .autoconfig import ConditionalDefault, AutoConfig
+from ..config.autoconfig import ConditionalDefault, AutoConfig
+
+# IP 地址相关
+from ..net.ipss import getip, get_server_urls, clear_ip_cache
 
 # cmd
 from .sysutils import is_admin, run_cmd

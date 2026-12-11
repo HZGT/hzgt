@@ -107,7 +107,7 @@ mysql = Mysqlop(host=cfg.MYSQL_HOST, port=cfg.MYSQL_PORT,
 
 | 文档 | 内容 |
 |---|---|
-| [tools/mqtt.md](./tools/mqtt.md) | `Mqttop`：连接、发布/订阅、消息缓存、字典入口 |
+| [tools/mqtt.md](./tools/mqtt.md) | `Mqttop` / `MqttMessage`：连接、发布/订阅、消息缓存、字典入口 |
 | [tools/ftp.md](./tools/ftp.md) | `Ftpserver` / `Ftpclient`：用户、限速、上传下载、目录操作 |
 | [tools/fileserver.md](./tools/fileserver.md) | `file_server`：共享目录、上传、HTTPS、返回 `(httpd, urls)` |
 | [tools/smtp.md](./tools/smtp.md) | `Smtpop`：登录、收件人/附件、`send` / `send_mail` |
@@ -117,7 +117,7 @@ mysql = Mysqlop(host=cfg.MYSQL_HOST, port=cfg.MYSQL_PORT,
 | 文档 | 内容 |
 |---|---|
 | [core/decorator.md](./core/decorator.md) | `gettime` / `vargs` / `dual_support` |
-| [core/autoconfig.md](./core/autoconfig.md) | `AutoConfig` / `ConditionalDefault` 环境变量与 `.env` 配置 |
+| [core/autoconfig.md](./core/autoconfig.md) | `AutoConfig` / `ConditionalDefault`、`convert_value`、`.env` 读取 |
 | [core/sysutils.md](./core/sysutils.md) | `is_admin` / `run_cmd` |
 | [core/fileop.md](./core/fileop.md) | `bitconv` / `getfsize` / `ensure_dir` / `ensure_file` / `ensure_suffix` / `truncate_fname` |
 | [core/ipss.md](./core/ipss.md) | `getip` / `get_server_urls` / 缓存 |

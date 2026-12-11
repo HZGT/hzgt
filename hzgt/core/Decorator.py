@@ -78,11 +78,13 @@ def vargs(valid_params: dict):
         def wrapper(*args, **kwargs):
             func_args = original_func.__code__.co_varnames[:original_func.__code__.co_argcount]
 
-            # 位置参数：按签名中的参数名匹配
+            # 位置参数：按签名中的参数名匹配；超出命名参数的部分（*args）不校验
             for i, arg in enumerate(args):
+                if i >= len(func_args):
+                    break
                 if func_args[i] in valid_params and arg not in valid_params[func_args[i]]:
                     raise ValueError(
-                        f"值 '{func_args[i]} = {arg}' 无效: 有效集合为: {valid_params[func_args[i]]}")
+                        f"值 `{func_args[i]} = {arg}` 无效: 有效集合为: {valid_params[func_args[i]]}")
 
             # 关键字参数：按名称匹配
             for param_name, valid_set in valid_params.items():
@@ -130,6 +132,7 @@ def gettime(precision=6, date_format='%Y-%m-%d %H:%M:%S.%f'):
     """
 
     def decorator(func):
+        @wraps(func)
         def wrapper(*args, **kwargs):
             start_time = datetime.datetime.now()
             start_str = start_time.strftime(date_format)

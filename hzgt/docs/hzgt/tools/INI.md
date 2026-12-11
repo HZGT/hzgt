@@ -14,7 +14,7 @@ from hzgt.tools import IniDict, readini, saveini
 ## `readini`
 
 ```python
-readini(inifile, encoding="utf-8", expand_env=False, keep_comments=False) -> dict
+readini(inifile, encoding="utf-8", expand_env=False, keep_comments=True) -> dict
 ```
 
 ```python
@@ -29,7 +29,7 @@ cfg = readini("./config.ini")
 - 段名、键名保持文件中的大小写（`ConfigParser` 默认键名小写）；
 - 文件不存在时抛 `FileNotFoundError`；
 - `expand_env=True` 时展开值中的 `${VAR}` / `%VAR%` 环境变量占位符；
-- 默认丢弃注释；`keep_comments=True` 时返回 `IniDict` 并保留注释。
+- 默认保留注释并返回 `IniDict`；`keep_comments=False` 时返回普通字典并丢弃注释。
 
 敏感值建议在 INI 中写成占位符：
 

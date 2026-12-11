@@ -44,6 +44,46 @@ if sys.platform.startswith('win'):
     }
 
 
+def _normalize_cmd(_cmd: Union[str, List[str]]) -> tuple:
+    """校验命令并返回 ``(命令参数, 是否使用 shell)``。"""
+    if isinstance(_cmd, str):
+        if not _cmd.strip():
+            raise ValueError("命令不能为空")
+        return _cmd, sys.platform.startswith('win')
+    if isinstance(_cmd, (list, tuple)):
+        if not _cmd:
+            raise ValueError("命令不能为空")
+        cmd = list(_cmd)
+        if sys.platform.startswith('win') and cmd[0].lower() in WINDOWS_INTERNAL_CMDS:
+            cmd = ['cmd', '/c'] + cmd
+        return cmd, False
+    raise TypeError("_cmd 必须是字符串或字符串列表")
+
+
+def _command_text(cmd_args) -> str:
+    """把命令参数格式化为异常消息中的单行文本。"""
+    return cmd_args if isinstance(cmd_args, str) else ' '.join(cmd_args)
+
+
+def _stop_process(process: subprocess.Popen) -> None:
+    """终止进程：先 terminate，超时后 kill。"""
+    if process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
+def _stderr_message(collector: Optional[_StderrCollector]) -> str:
+    """返回异常消息中的 stderr 片段；没有收集器时返回空串。"""
+    if collector is None:
+        return ''
+    return f"\nstderr:\n{collector.get_stderr()}"
+
+
 def run_cmd(
         _cmd: Union[str, List[str]],
         encoding: Optional[str] = None,
@@ -71,31 +111,17 @@ def run_cmd(
         str: 命令输出的每一行（已去除末尾换行符）。
 
     Raises:
+        ValueError: 命令为空。
         TimeoutError: 命令执行超时（超时前已输出的行仍会被 yield），异常消息包含 stderr（若收集到）。
         Exception: 命令执行失败（返回码非0）且 check=True，异常消息包含返回码、命令和 stderr（若收集到）。
     """
     if encoding is None:
         encoding = locale.getpreferredencoding(False) or sys.getdefaultencoding()
 
-    # 处理 Windows 内部命令的列表形式
-    if isinstance(_cmd, list) and sys.platform.startswith('win'):
-        if _cmd[0].lower() in WINDOWS_INTERNAL_CMDS:
-            _cmd = ['cmd', '/c'] + _cmd
-
-    if isinstance(_cmd, str):
-        use_shell = sys.platform.startswith('win')
-        cmd_args = _cmd
-    else:
-        use_shell = False
-        cmd_args = _cmd
+    cmd_args, use_shell = _normalize_cmd(_cmd)
 
     # 配置标准错误处理
-    if merge_stderr:
-        stderr_target = subprocess.STDOUT
-        stderr_collector = None
-    else:
-        stderr_target = subprocess.PIPE
-        stderr_collector = None  # 稍后创建
+    stderr_target = subprocess.STDOUT if merge_stderr else subprocess.PIPE
 
     # 启动进程
     process: subprocess.Popen = subprocess.Popen(
@@ -108,8 +134,8 @@ def run_cmd(
     )
 
     # 如果需要单独收集 stderr，创建收集器
-    if not merge_stderr:
-        stderr_collector = _StderrCollector(process.stderr, encoding, errors)
+    stderr_collector = None if merge_stderr else _StderrCollector(
+        process.stderr, encoding, errors)
 
     timeout_event = threading.Event()
     timer = None
@@ -138,43 +164,25 @@ def run_cmd(
 
         if timeout_event.is_set():
             # 超时后确保进程退出
-            try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
-            cmd_str = cmd_args if isinstance(cmd_args, str) else ' '.join(cmd_args)
-            stderr_msg = ''
-            if stderr_collector:
-                stderr_msg = f"\nstderr:\n{stderr_collector.get_stderr()}"
-            raise TimeoutError(f"命令执行超时 ({timeout}秒): [{cmd_str}]\n{stderr_msg}\n")
+            _stop_process(process)
+            raise TimeoutError(
+                f"命令执行超时 ({timeout}秒): [{_command_text(cmd_args)}]\n"
+                f"{_stderr_message(stderr_collector)}\n")
 
         if check and return_code != 0:
-            cmd_str = cmd_args if isinstance(cmd_args, str) else ' '.join(cmd_args)
-            stderr_msg = ''
             if stderr_collector:
                 # 先等收集线程结束，确保 stderr 完整
                 stderr_collector.stop()
-                stderr_msg = f"\nstderr:\n{stderr_collector.get_stderr()}"
-            raise RuntimeError(f"命令执行失败，返回码 {return_code}: [{cmd_str}]\n{stderr_msg}\n")
+            raise RuntimeError(
+                f"命令执行失败，返回码 {return_code}: [{_command_text(cmd_args)}]\n"
+                f"{_stderr_message(stderr_collector)}\n")
 
     except (GeneratorExit, KeyboardInterrupt):
-        process.terminate()
-        try:
-            process.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
+        _stop_process(process)
         raise
     finally:
         if timer is not None:
             timer.cancel()
         if stderr_collector:
             stderr_collector.stop()
-        if process.poll() is None:
-            process.terminate()
-            try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
+        _stop_process(process)

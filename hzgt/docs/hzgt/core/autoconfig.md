@@ -9,6 +9,18 @@
 from hzgt.core import AutoConfig, ConditionalDefault
 ```
 
+环境读取与类型转换也可以单独复用（实现分别位于 `hzgt/config/env.py` 和
+`hzgt/config/convert.py`，从 `hzgt.config` 直接导入）：
+
+```python
+from hzgt.config import load_env, read_env, convert_value
+
+load_env(".env")                       # 加载 .env（默认读取主脚本所在目录）
+raw = read_env("TIMEOUT")              # 读取环境变量原始字符串，可能为 None
+timeout = convert_value(raw, int)      # 按目标类型转换
+hosts = convert_value("a,b", list[str])  # ["a", "b"]
+```
+
 ## `AutoConfig`
 
 ```python
@@ -16,7 +28,7 @@ AutoConfig(envpath=None, env_override=True, **kwargs)
 ```
 
 子类用类型注解声明配置项，实例化时按「环境变量 > 关键字参数 > 默认值」读取并自动转换类型
-（`env_override=False` 时改为「关键字参数 > 环境变量 > 默认值」）。属性名必须与环境变量 /
+（`env_override=False` 时完全不读环境变量，改为「关键字参数 > 默认值」）。属性名必须与环境变量 /
 `.env` 中的键名完全一致（区分大小写）。
 
 ```python
@@ -36,10 +48,11 @@ print(cfg.API_KEY, cfg.TIMEOUT)
 | 参数 | 说明 |
 |---|---|
 | `envpath` | `.env` 文件路径；默认取主脚本（`sys.argv[0]`）所在目录下的 `.env` |
-| `env_override` | 为 `True`（默认）时环境变量优先于关键字参数；为 `False` 时关键字参数优先 |
+| `env_override` | 为 `True`（默认）时环境变量优先于关键字参数；为 `False` 时忽略环境变量，只使用关键字参数和默认值 |
 | `**kwargs` | 直接传入的配置值 |
 
-支持类型：`str/int/float/bool/List/Dict/Set/Tuple/Union/Optional/嵌套 AutoConfig`、JSON 值。
+支持类型：`str/int/float/bool/List/Dict/Set/Tuple/Union/Optional/嵌套 AutoConfig`、JSON 值，
+以及 `int | None` 这类 PEP 604 联合类型。
 
 布尔真值：`true/t/yes/y/1/on`；假值：`false/f/no/n/0/off`。
 

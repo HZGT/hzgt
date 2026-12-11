@@ -2,7 +2,7 @@
 
 封装 MQTT 连接、发布/订阅与消息回调，支持字典 / JSON 式配置。
 
-`from hzgt.tools import Mqttop`
+`from hzgt.tools import Mqttop, MqttMessage`
 
 基于 paho-mqtt 的封装：连接、发布、订阅、消息缓存、MQTT 5.0 属性。**优先使用字典/JSON 入口**。
 
@@ -145,12 +145,13 @@ cli.subscribe("demo/#", func=on_msg, qos=1)
 | 参数 | 返回 |
 |---|---|
 | `topic` + `bool_all=False` | 单条 `MqttMessage` |
-| `topic` + `bool_all=True` | `List[MqttMessage]` |
+| `topic` + `bool_all=True` | `List[MqttMessage]`；主题不存在或无缓存时返回 `None` |
 | `topic=None` + `bool_all=True` | `Dict[主题, List[MqttMessage]]` |
 | `topic=None` + `bool_all=False` | 抛 `ValueError` |
 
 - `bool_del=True` 取出后从缓存删除；`False` 保留。
 - 返回的是副本，修改不会影响内部缓存。
+- `MqttMessage` 已从 `hzgt.tools` 导出，可直接用于类型标注或 `isinstance` 判断。
 
 #### `clear_data(topic=None)`
 

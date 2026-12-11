@@ -240,6 +240,20 @@ n = db.update("t_user", {"age": 31}, {"name": "赵六"})
 
 ### 4.2 查询
 
+#### `execute(sql, args=None, user_tag=None) -> Any`
+
+执行任意 SQL，返回影响行数或自增 ID。需要读取结果时请用 `select()` 或
+`apply({"action": "select", ...})`；`user_tag` 会写入 SQL 历史。
+
+#### `executemany(sql, args_list, user_tag=None) -> Any`
+
+批量执行 SQL，返回影响行数；空列表返回 `None`。
+
+```python
+db.execute("UPDATE demo SET name=%s WHERE id=%s", ("new", 1))
+db.executemany("INSERT INTO demo(name) VALUES(%s)", [("a",), ("b",)])
+```
+
 #### `select(tablename="", conditions=None, order=None, fields=None, group_by=None, limit=None, offset=None, bool_dict=False, stream=False, size=5000, use_index_hint=False, use_server_side_cursor=True, use_query_cache=True, user_tag=None, **kwargs)`
 
 | 返回形态 | 条件 |

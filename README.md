@@ -107,7 +107,7 @@ mysql = Mysqlop(host=cfg.MYSQL_HOST, port=cfg.MYSQL_PORT,
 | `Func_Register` | 函数注册器，支持 `@reg` 与 `@reg("name")`。 | [REGISTER.md](hzgt/docs/hzgt/tools/register.md) |
 | `Class_Register` | 类注册器，按名称登记与获取类。 | [REGISTER.md](hzgt/docs/hzgt/tools/register.md) |
 
-数据库类的常用方法包括 `connect`、`close`、`select`、`insert`、`update`、`delete`、`batch_insert`、`upsert`、`join`、`create_table`、`drop_table`、`paginate`、`get_tables`、`get_columns`，以及 `from_dict`、`from_json`、`open`、`apply`。
+数据库类的常用方法包括 `connect`、`close`、`execute`、`executemany`、`select`、`insert`、`update`、`delete`、`batch_insert`、`upsert`、`join`、`create_table`、`drop_table`、`paginate`、`get_tables`、`get_columns`，以及 `from_dict`、`from_json`、`open`、`apply`。
 
 ## 主要函数
 
@@ -120,6 +120,8 @@ mysql = Mysqlop(host=cfg.MYSQL_HOST, port=cfg.MYSQL_PORT,
 | `pic` | 打印变量名、类型与值，便于调试。 | [strop.md](hzgt/docs/hzgt/core/strop.md) |
 | `file_server` | 在指定目录启动静态文件服务，返回服务对象与访问 URL。 | [FileServer.md](hzgt/docs/hzgt/tools/fileserver.md) |
 | `readini` / `saveini` | 读写 INI 文件，返回嵌套字典。 | [INI.md](hzgt/docs/hzgt/tools/ini.md) |
+| `convert_value` | 按目标类型转换环境变量/配置值，支持容器、联合类型与嵌套配置。 | [autoconfig.md](hzgt/docs/hzgt/core/autoconfig.md) |
+| `load_env` / `read_env` | 加载 `.env` 并读取环境变量原始值。 | [autoconfig.md](hzgt/docs/hzgt/core/autoconfig.md) |
 | `bitconv` | 字节数转换为易读单位。 | [fileop.md](hzgt/docs/hzgt/core/fileop.md) |
 | `getfsize` | 获取文件或目录大小。 | [fileop.md](hzgt/docs/hzgt/core/fileop.md) |
 | `ensure_dir` | 确保目录存在，递归创建。 | [fileop.md](hzgt/docs/hzgt/core/fileop.md) |

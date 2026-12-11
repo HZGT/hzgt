@@ -168,7 +168,7 @@ conditions = {
 
 ### 4.1 建表 / 删表
 
-#### `create_table(table_name, columns, primary_key=None, if_not_exists=True, **kwargs) -> None`
+#### `create_table(tablename, columns, primary_key=None, if_not_exists=True, **kwargs) -> None`
 
 `columns` 形如 `{"id": "INTEGER PRIMARY KEY", "name": "TEXT"}`；表名只允许字母、数字和下划线。
 
@@ -181,9 +181,9 @@ db.create_table("log", {"id": "INTEGER", "msg": "TEXT"},
 ```
 
 其他 `kwargs`：`foreign_keys={列: {table, column, on_delete, on_update}}`、`without_rowid=True`、`indices=[{name, columns, unique}]`。
-建表成功后会自动 `select_table(table_name)`。
+建表成功后会自动 `select_table(tablename)`。
 
-#### `drop_table(table_name="", if_exists=True) -> None`
+#### `drop_table(tablename="", if_exists=True) -> None`
 
 省略表名时删除当前表；若删除的是当前表会清除选择。
 
@@ -191,11 +191,11 @@ db.create_table("log", {"id": "INTEGER", "msg": "TEXT"},
 
 | 方法 | 返回 | 说明 |
 |---|---|---|
-| `insert(table_name="", record=None, return_id=False, **kwargs)` | `None` / 自增 ID | `record` 可为 dict 或 dict 列表；`return_id` 仅单条有效 |
-| `update(table_name="", update_values=None, conditions=None)` | int | 影响行数 |
-| `delete(table_name="", conditions=None)` | int | 影响行数 |
-| `upsert(table_name, record, unique_fields)` | bool | 原生 `ON CONFLICT`，`unique_fields` 必填 |
-| `batch_insert(table_name, records, batch_size=1000, **kwargs)` | int | 总插入条数；各记录键必须一致 |
+| `insert(tablename="", record=None, return_id=False, **kwargs)` | `None` / 自增 ID | `record` 可为 dict 或 dict 列表；`return_id` 仅单条有效 |
+| `update(tablename="", update_values=None, conditions=None)` | int | 影响行数 |
+| `delete(tablename="", conditions=None)` | int | 影响行数 |
+| `upsert(tablename, record, unique_fields)` | bool | 原生 `ON CONFLICT`，`unique_fields` 必填 |
+| `batch_insert(tablename, records, batch_size=1000, **kwargs)` | int | 总插入条数；各记录键必须一致 |
 | `execute(sql, args=None)` | list / int | 见第 2 节 |
 | `executemany(sql, args_list)` | int | 影响行数；空列表返回 `None` |
 
@@ -227,8 +227,8 @@ data, total = db.paginate("user", conditions={"age": {"$gte": 18}},
 
 | 方法 | 返回 |
 |---|---|
-| `select(table_name="", conditions=None, order=None, fields=None, limit=None, offset=None, bool_dict=False, **kwargs)` | 列表 / 列式字典 |
-| `paginate(table_name="", conditions=None, fields=None, order=None, page=1, page_size=100)` | `(当前页数据, 总记录数)` |
+| `select(tablename="", conditions=None, order=None, fields=None, limit=None, offset=None, bool_dict=False, **kwargs)` | 列表 / 列式字典 |
+| `paginate(tablename="", conditions=None, fields=None, order=None, page=1, page_size=100)` | `(当前页数据, 总记录数)` |
 | `join(main_table, joins, conditions=None, fields=None, order=None, limit=None, offset=None, bool_dict=False)` | 查询结果 |
 
 `joins` 为 `[(表名, 别名, JoinType, {主表字段: 连接表字段})]`；`fields` 为 `{表别名: [列名...]}`。
@@ -257,9 +257,9 @@ rows = db.join("user", [("orders", "o", JoinType.LEFT, {"id": "user_id"})],
 | 方法 | 说明 |
 |---|---|
 | `enable_wal()` | 开启 WAL 模式 |
-| `migrate_db(table_name, new_columns)` | 为表补充缺失列（已存在跳过） |
-| `export_to_csv(table_name, csv_path)` | 导出（UTF-8，含表头） |
-| `import_from_csv(table_name, csv_path)` | 导入（UTF-8，表头必须匹配表字段） |
+| `migrate_db(tablename, new_columns)` | 为表补充缺失列（已存在跳过） |
+| `export_to_csv(tablename, csv_path)` | 导出（UTF-8，含表头） |
+| `import_from_csv(tablename, csv_path)` | 导入（UTF-8，表头必须匹配表字段） |
 | `execute_sql_script(script_path)` | 执行 `.sql` 脚本 |
 | `backup_db(target_db)` | 在线备份到目标库 |
 
