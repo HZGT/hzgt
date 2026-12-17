@@ -1088,7 +1088,7 @@ class Mysqlop(SQLutilop):
         Returns:
             Logger: 日志记录器实例
         """
-        return set_log("hzgt.mysql", fpath="logs", fname="mysql")
+        return set_log("hzgt.mysql", fpath="logs", fname="mysql", level=1)
 
     # ------------------ 字典 / JSON 式入口 ------------------
     @classmethod

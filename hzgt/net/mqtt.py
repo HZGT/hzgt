@@ -76,6 +76,7 @@ def __getattr__(name):
         return Properties
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
+
 """
 0x00 - 连接已接受(Connection Accepted): 表示服务器接受了客户端的连接请求, 连接建立成功
 0x01 - 连接已拒绝, 不支持的协议版本(Connection Refused, Unacceptable Protocol Version): 服务器不支持客户端使用的MQTT协议版本
@@ -224,11 +225,11 @@ class Mqttop:
         if protocol not in protocol_map:
             raise ValueError(f"protocol 协议版本错误, 参数必须为 {list(protocol_map.keys())} 之一")
 
-        self._data_dict = {}          # 接收到的数据缓存, 由锁保护
+        self._data_dict = {}  # 接收到的数据缓存, 由锁保护
         self._data_lock = threading.Lock()  # 保护 _data_dict 的线程锁
         self._conn_lock = threading.Lock()  # 保护连接状态的线程锁
-        self._bool_con_success = False      # 实际连接状态存储
-        self._thread = None                 # 网络循环线程句柄
+        self._bool_con_success = False  # 实际连接状态存储
+        self._thread = None  # 网络循环线程句柄
 
         if host:
             self.host = host
@@ -250,7 +251,7 @@ class Mqttop:
         self._protocol_version = protocol_map[self.protocol]
 
         if logger is None:
-            self.__logger = set_log("hzgt.mqtt", fpath="logs", fname="mqtt", level=2)
+            self.__logger = set_log("hzgt.mqtt", fpath="logs", fname="mqtt", level=1)
         else:
             self.__logger = logger
 
@@ -670,6 +671,7 @@ class Mqttop:
                     self._append_message(message)
                 # 回调收到的是 MqttMessage（支持解包），而不是 paho 原始消息
                 func(client, userdata, message)
+
             callback = wrapper
 
         self.__client.message_callback_add(subtopic, callback)
@@ -744,7 +746,8 @@ class Mqttop:
 
     # ---------- 数据获取 ----------
     def getdata(self, topic: Optional[str] = None, index: int = 0,
-                bool_del: bool = True, bool_all: bool = False) -> Union[Optional[MqttMessage], List[MqttMessage], Dict[str, List[MqttMessage]]]:
+                bool_del: bool = True, bool_all: bool = False) -> Union[
+        Optional[MqttMessage], List[MqttMessage], Dict[str, List[MqttMessage]]]:
         """
         获取接收到的数据(线程安全).
 
